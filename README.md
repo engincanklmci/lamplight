@@ -41,8 +41,8 @@ The harness drives it with an autopilot whose aim is configurable through `windo
 
 | Autopilot | Result at 26 s |
 |---|---|
-| Skilled (fires at 45% of the window) | ring 7, 4 642 warmth, 45 lamps lit, 11.97 s of timer left |
-| Early presser (fires past the window) | ring 1, 0 lamps lit, dead at ~18 s |
+| Skilled (fires at 45% of the window) | ring 7, 4 993 warmth, 45 lamps lit, 11.94 s of timer left, combo x57 |
+| Early presser (fires past the window) | ring 1, 0 lamps lit, score 0, out before 21 s |
 
 Two profiles, because a difficulty curve that only has one end is not a curve. The skilled run still
 *ends*: the timer drains faster than perfect play refunds it by roughly ring 7. The bad run scores
@@ -86,7 +86,7 @@ The AudioContext is created on the first user gesture, so nothing is blocked by 
 ## Testing
 
 ```
-node test-lamplight.cjs
+node tools/test-lamplight.cjs
 ```
 
 The harness in `tools/` launches headless Chrome over CDP, loads the file, plays it with the
