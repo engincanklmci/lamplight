@@ -1,0 +1,50 @@
+{
+ "skew": 0.45,
+ "viewport": "1280x800",
+ "shots": {
+  "01-menu.png": {
+   "mode": "menu",
+   "ring": 1,
+   "score": 0,
+   "lit": 0,
+   "combo": 0,
+   "lamps": 0,
+   "timeLeft": 0,
+   "speed": 1.55,
+   "win": 0.5
+  },
+  "02-play.png": {
+   "mode": "play",
+   "ring": 3,
+   "score": 592,
+   "lit": 14,
+   "combo": 18,
+   "lamps": 7,
+   "timeLeft": 19.04,
+   "speed": 2.79,
+   "win": 0.46
+  },
+  "03-deep.png": {
+   "mode": "play",
+   "ring": 6,
+   "score": 3727,
+   "lit": 43,
+   "combo": 53,
+   "lamps": 10,
+   "timeLeft": 16.68,
+   "speed": 4.4,
+   "win": 0.4
+  },
+  "04-over.png": {
+   "mode": "over",
+   "ring": 8,
+   "score": 7028,
+   "lit": 59,
+   "combo": 73,
+   "lamps": 12,
+   "timeLeft": 0,
+   "speed": 4.4,
+   "win": 0.36
+  }
+ }
+}

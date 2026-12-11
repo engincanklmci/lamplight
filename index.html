@@ -58,11 +58,32 @@
   .cred{margin-top:26px;font-size:11.5px;line-height:1.9;color:var(--dim)}
   .cred a{color:rgba(232,176,75,.85);text-decoration:none;border-bottom:1px solid rgba(232,176,75,.3)}
   .cred a:hover{color:var(--amber)}
-  .tr{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:14px 18px;pointer-events:none;
-      font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+  .tr{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;
+      padding:calc(14px + env(safe-area-inset-top,0px)) calc(18px + env(safe-area-inset-right,0px))
+             14px calc(18px + env(safe-area-inset-left,0px));
+      pointer-events:none;font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
   .tr button{pointer-events:auto;background:none;border:1px solid rgba(229,225,216,.2);color:var(--dim);
       font:inherit;font-size:10px;letter-spacing:.18em;padding:6px 11px;border-radius:1px;cursor:pointer;text-transform:uppercase}
   .tr button:hover{border-color:var(--amber);color:var(--amber)}
+  /* A phone on its side has 390px of height, not 844: the card has to shrink
+     with the short axis or the button falls off the screen. */
+  @media (orientation:landscape) and (max-height:560px){
+    .card{width:min(760px,94vw);padding:clamp(14px,3.2vh,26px) clamp(22px,4vw,44px);max-height:94vh}
+    h1{font-size:clamp(24px,8.4vh,44px);letter-spacing:.18em}
+    h1 span{font-size:.32em;letter-spacing:.40em;margin-top:8px}
+    p.how{font-size:clamp(12px,3.1vh,15px);line-height:1.6}
+    .rule{margin:12px auto}
+    .cta{margin-top:14px;padding:10px 26px}
+    .keys{margin-top:10px}
+    .cred{margin-top:14px;font-size:10.5px;line-height:1.7}
+    #over .big{font-size:clamp(34px,12vh,64px)}
+    #over .row{margin-top:14px;gap:clamp(16px,5vw,38px)}
+  }
+  @media (orientation:portrait) and (max-width:430px){
+    .card{width:min(560px,93vw);padding:26px 22px}
+    .cta{padding:15px 30px;min-height:46px}
+    .tr button{padding:9px 13px}
+  }
   @media (prefers-reduced-motion:reduce){.card,.newbest{transition:opacity .2s ease}.card{transform:translate(-50%,-50%)}.card.show{transform:translate(-50%,-50%)}}
 </style>
 </head>
@@ -122,7 +143,7 @@ var RING_MAX_LAMPS = 13;
 
 /* ---------- canvas ---------- */
 var cv = document.getElementById("stage"), g = cv.getContext("2d");
-var W=0,H=0,DPR=1,CX=0,CY=0,R=0;
+var W=0,H=0,DPR=1,CX=0,CY=0,R=0,LAND=false;
 function resize(){
   DPR = Math.min(window.devicePixelRatio||1, 2);
   W = window.innerWidth; H = window.innerHeight;
@@ -130,68 +151,191 @@ function resize(){
   cv.style.width = W+"px"; cv.style.height = H+"px";
   g.setTransform(DPR,0,0,DPR,0,0);
   CX = W/2; CY = H/2;
-  R = Math.min(W,H) * 0.36;
+  LAND = W >= H * 1.12;
+  R = Math.min(W,H) * (LAND ? 0.38 : 0.36);
+  if (R > Math.min(W,H) * 0.42) R = Math.min(W,H) * 0.42;
 }
 window.addEventListener("resize", resize); resize();
 
-/* ---------- audio: everything synthesised ---------- */
-var AC=null, master=null, muted=false, padNodes=null;
+/* ---------- audio: everything synthesised, no files ---------- */
+var AC = null, master = null, bus = null, verbIn = null, muted = false, padNodes = null;
+var LEVEL = 0.62;
+
+function impulse(seconds, decay, tilt){
+  /* A dark, slightly asymmetric tail built from noise: no impulse response file.
+     Lowpass tilt over time is what stops a cheap reverb sounding like fizz. */
+  var n = Math.floor(AC.sampleRate * seconds), buf = AC.createBuffer(2, n, AC.sampleRate);
+  for (var c = 0; c < 2; c++){
+    var d = buf.getChannelData(c), lp = 0, pre = c ? 0.011 : 0.006;
+    for (var i = 0; i < n; i++){
+      var t = i / n;
+      lp += ((Math.random() * 2 - 1) - lp) * tilt;
+      var env = Math.pow(1 - t, decay) * (i < AC.sampleRate * pre ? i / (AC.sampleRate * pre) : 1);
+      d[i] = lp * env * (0.7 + 0.3 * Math.random());
+    }
+    for (var k = 1; k <= 4; k++){                 // a few early reflections
+      var at = Math.floor(AC.sampleRate * (0.009 + k * 0.0131) * (c ? 1.07 : 1));
+      if (at < n) d[at] += (k % 2 ? 0.5 : -0.4) / k;
+    }
+  }
+  return buf;
+}
+
 function ac(){
   if (!AC){
     var C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
-    AC = new C(); master = AC.createGain(); master.gain.value = 0.9; master.connect(AC.destination);
+    AC = new C();
+    master = AC.createGain(); master.gain.value = muted ? 0 : LEVEL;
+    var comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -15; comp.knee.value = 9; comp.ratio.value = 3.4;
+    comp.attack.value = 0.004; comp.release.value = 0.19;
+    bus = AC.createGain(); bus.gain.value = 1;
+    bus.connect(comp); comp.connect(master); master.connect(AC.destination);
+    try {
+      var conv = AC.createConvolver();
+      conv.buffer = impulse(1.9, 2.4, 0.22);
+      verbIn = AC.createGain(); verbIn.gain.value = 1;
+      var wet = AC.createGain(); wet.gain.value = 0.30;
+      var tilt = AC.createBiquadFilter(); tilt.type = "lowpass"; tilt.frequency.value = 5200;
+      verbIn.connect(conv); conv.connect(tilt); tilt.connect(wet); wet.connect(bus);
+    } catch (e) { verbIn = null; }               // no convolver: everything stays dry
   }
   if (AC.state === "suspended") AC.resume();
   return AC;
 }
-var SCALE = [0,3,5,7,10,12,15,17,19,22,24];
+
+function out(node, pan, send){
+  /* dry path plus an optional reverb send, with a little stereo width */
+  if (pan !== 0 && AC.createStereoPanner){
+    var p = AC.createStereoPanner(); p.pan.value = pan; node.connect(p); p.connect(bus);
+  } else { node.connect(bus); }
+  if (send && verbIn){ var s = AC.createGain(); s.gain.value = send; node.connect(s); s.connect(verbIn); }
+}
+
+var SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
+var PLUCK_PARTIALS = [1, 2, 3, 4.02, 5.1];
+var pluckCount = 0;
+
 function pluck(step, bright){
   var a = ac(); if (!a || muted) return;
-  var t = a.currentTime, o = a.createOscillator(), v = a.createGain(), f = a.createBiquadFilter();
-  o.type = bright ? "triangle" : "sine";
-  o.frequency.setValueAtTime(196 * Math.pow(2, SCALE[Math.min(step,SCALE.length-1)]/12), t);
-  o.frequency.exponentialRampToValueAtTime(196 * Math.pow(2, SCALE[Math.min(step,SCALE.length-1)]/12) * 1.01, t+0.18);
-  f.type="lowpass"; f.frequency.setValueAtTime(bright?3600:2000,t); f.Q.value=0.8;
-  v.gain.setValueAtTime(0.0001,t);
-  v.gain.exponentialRampToValueAtTime(0.22,t+0.012);
-  v.gain.exponentialRampToValueAtTime(0.0001,t+0.42);
-  o.connect(f); f.connect(v); v.connect(master); o.start(t); o.stop(t+0.46);
+  var t = a.currentTime, root = 196 * Math.pow(2, SCALE[Math.min(step, SCALE.length - 1)] / 12);
+  var v = a.createGain();
+  v.gain.setValueAtTime(0.0001, t);
+  v.gain.exponentialRampToValueAtTime(bright ? 0.16 : 0.13, t + 0.008);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + (bright ? 0.62 : 0.46));
+  var lp = a.createBiquadFilter();
+  lp.type = "lowpass"; lp.Q.value = 0.7;
+  lp.frequency.setValueAtTime(bright ? 5200 : 3000, t);
+  lp.frequency.exponentialRampToValueAtTime(bright ? 1500 : 780, t + 0.34);
+  PLUCK_PARTIALS.forEach(function (r, i) {
+    var f = root * r; if (f > a.sampleRate * 0.42) return;   // never let a partial alias
+    var o = a.createOscillator();
+    o.type = i === 0 ? "triangle" : "sine";
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(f * 1.004, t + 0.2);  // slight stretch = metal
+    var pg = a.createGain();
+    pg.gain.setValueAtTime(0.0001, t);
+    pg.gain.exponentialRampToValueAtTime(0.85 / Math.pow(i + 1, bright ? 1.25 : 1.7), t + 0.006 + i * 0.002);
+    pg.gain.exponentialRampToValueAtTime(0.0001, t + (bright ? 0.6 : 0.44) / (1 + i * 0.55));
+    o.connect(pg); pg.connect(lp); o.start(t); o.stop(t + 0.72);
+  });
+  /* the pick: 8 ms of band-passed noise, which is what makes it a lamp being
+     struck rather than a tone being switched on */
+  var nn = Math.floor(a.sampleRate * 0.008), nb = a.createBuffer(1, nn, a.sampleRate), nd = nb.getChannelData(0);
+  for (var i = 0; i < nn; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nn, 3);
+  var src = a.createBufferSource(); src.buffer = nb;
+  var bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = bright ? 3400 : 2100; bp.Q.value = 1.1;
+  var ng = a.createGain(); ng.gain.value = bright ? 0.16 : 0.11;
+  src.connect(bp); bp.connect(ng); ng.connect(lp); src.start(t);
+  lp.connect(v);
+  pluckCount++;
+  out(v, ((pluckCount % 5) - 2) * 0.11, bright ? 0.30 : 0.18);
 }
+
 function clatter(){
   var a = ac(); if (!a || muted) return;
-  var t = a.currentTime, n = Math.floor(a.sampleRate*0.16);
-  var buf = a.createBuffer(1,n,a.sampleRate), d = buf.getChannelData(0);
-  for (var i=0;i<n;i++){ d[i] = (Math.random()*2-1) * Math.pow(1-i/n, 2.6); }
+  var t = a.currentTime, n = Math.floor(a.sampleRate * 0.2);
+  var buf = a.createBuffer(2, n, a.sampleRate);
+  for (var c = 0; c < 2; c++){
+    var d = buf.getChannelData(c), lp = 0;
+    for (var i = 0; i < n; i++){
+      var env = Math.pow(1 - i / n, 2.4) * (0.4 + 0.6 * Math.random());
+      lp += ((Math.random() * 2 - 1) - lp) * 0.35;
+      d[i] = lp * env;
+    }
+  }
   var src = a.createBufferSource(); src.buffer = buf;
-  var f = a.createBiquadFilter(); f.type="highpass"; f.frequency.value = 900;
-  var v = a.createGain(); v.gain.value = 0.16;
-  src.connect(f); f.connect(v); v.connect(master); src.start(t);
+  var bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 0.9;
+  bp.frequency.setValueAtTime(1400, t);
+  bp.frequency.exponentialRampToValueAtTime(4200, t + 0.16);   // the shards move
+  var v = a.createGain(); v.gain.value = 0.13;
+  src.connect(bp); bp.connect(v); out(v, 0, 0.22); src.start(t);
 }
+
 function ring_chime(){
   var a = ac(); if (!a || muted) return;
-  [0,7,12,19].forEach(function(s,i){ setTimeout(function(){ pluck(i+4, true); }, i*88); });
+  [0, 7, 12, 19].forEach(function (s, i) {
+    setTimeout(function () { pluck(i + 4, true); }, i * 78);
+  });
 }
+
+/* Milestone tension: a rising filtered swell plus an open fifth, so a long
+   flawless streak is heard before it is seen. */
+function riser(level){
+  var a = ac(); if (!a || muted) return;
+  var t = a.currentTime, dur = 0.9 + Math.min(level, 4) * 0.12;
+  var n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1);
+  var src = a.createBufferSource(); src.buffer = buf;
+  var bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 2.6;
+  bp.frequency.setValueAtTime(420, t);
+  bp.frequency.exponentialRampToValueAtTime(6800, t + dur);
+  var v = a.createGain();
+  v.gain.setValueAtTime(0.0001, t);
+  v.gain.exponentialRampToValueAtTime(0.05 + Math.min(level, 4) * 0.012, t + dur * 0.86);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(bp); bp.connect(v); out(v, 0, 0.5); src.start(t);
+  [0, 7].forEach(function (s, i) {
+    var o = a.createOscillator(), og = a.createGain();
+    var f0 = 196 * Math.pow(2, (s + 12) / 12);
+    o.type = "sine"; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 1.06, t + dur);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.05 - i * 0.014, t + dur * 0.8);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.1);
+    o.connect(og); out(og, i ? 0.25 : -0.25, 0.45); o.start(t); o.stop(t + dur + 0.2);
+  });
+}
+
 function startPad(){
-  var a = ac(); if (!a || padNodes) return;
+  var a = ac(); if (!a || (padNodes && padNodes.o2)) return;
   var v = a.createGain(); v.gain.value = 0.0001;
-  v.gain.exponentialRampToValueAtTime(0.05, a.currentTime+1.6);
-  var f = a.createBiquadFilter(); f.type="lowpass"; f.frequency.value=520;
+  v.gain.exponentialRampToValueAtTime(0.055, a.currentTime + 2.2);
+  var f = a.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 620; f.Q.value = 0.8;
   var o1 = a.createOscillator(), o2 = a.createOscillator();
-  o1.type="sine"; o1.frequency.value=98; o2.type="sine"; o2.frequency.value=98*1.006;
+  o1.type = "sine"; o1.frequency.value = 98;
+  o2.type = "triangle"; o2.frequency.value = 98 * 1.006;
   var lfo = a.createOscillator(), lg = a.createGain();
   lfo.frequency.value = 0.11; lg.gain.value = 0.022; lfo.connect(lg); lg.connect(v.gain);
-  o1.connect(f); o2.connect(f); f.connect(v); v.connect(master);
+  o1.connect(f); o2.connect(f); f.connect(v);
+  var pl = a.createStereoPanner ? a.createStereoPanner() : null;
+  if (pl) { pl.pan.value = -0.18; v.connect(pl); out(pl, 0, 0.55); } else { out(v, 0, 0.55); }
   o1.start(); o2.start(); lfo.start();
-  padNodes = {o1:o1,o2:o2,lfo:lfo,v:v,f:f};
+  padNodes = { o1: o1, o2: o2, lfo: lfo, v: v, f: f };
 }
+
 function stopPad(){
   if (!padNodes || !AC) return;
   var p = padNodes, t = AC.currentTime;
-  try{ p.v.gain.cancelScheduledValues(t); p.v.gain.setValueAtTime(Math.max(p.v.gain.value,0.0001),t);
-       p.v.gain.exponentialRampToValueAtTime(0.0001,t+0.5);
-       setTimeout(function(){ try{p.o1.stop();p.o2.stop();p.lfo.stop();}catch(e){} }, 620); }catch(e){}
   padNodes = null;
+  try {
+    p.v.gain.cancelScheduledValues(t); p.v.gain.setValueAtTime(Math.max(p.v.gain.value, 0.0001), t);
+    p.v.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    setTimeout(function () {
+      try { p.o1.stop(); if (p.o2) p.o2.stop(); p.lfo.stop(); } catch (e) {}
+    }, 620);
+  } catch (e) {}
 }
 
 /* ---------- state ---------- */
@@ -201,7 +345,7 @@ var S = {
   lamps: [], primed: 0, ring: 1, combo: 0, bestCombo: 0,
   score: 0, litTotal: 0, warmth: 1, warmthMax: 1, timeLeft: 0, timeMax: 0,
   shake: 0, flash: 0, flashCol: SKIN.amber, trail: [], parts: [], stutter: 0, grace: 0,
-  best: 0, t: 0
+  best: 0, t: 0, tier: 0, tierPulse: 0, tierHold: 0
 };
 try { S.best = parseInt(localStorage.getItem("lamplight.best")||"0",10)||0; } catch(e){}
 
@@ -230,12 +374,27 @@ function reset(){
   S.timeMax = 22; S.timeLeft = S.timeMax;
   S.warmthMax = 1; S.warmth = 1;
   S.shake = 0; S.flash = 0; S.stutter = 0; S.grace = 0; S.parts = []; S.trail = [];
+  S.tier = 0; S.tierPulse = 0; S.tierHold = 0;
   buildRing(ringSize());
 }
 
 /* ---------- feel knobs ---------- */
 var SPEED_BASE = 1.55, SPEED_RING = 0.26, SPEED_COMBO = 0.040, SPEED_MAX = 4.40;
 var TIME_PER_LAMP = 1.15, TIME_RING_BONUS = 2.2, RING_LAPS = 4;
+/* Flawless-streak milestones. Each one is a rung of tension, not a badge: the
+   screen warms, the flare leaves a longer trail, and the audio adds a layer. */
+var TIERS = [
+  { at: 8,  name: "STEADY",    col: "green" },
+  { at: 16, name: "WARM",      col: "amber" },
+  { at: 24, name: "GLOWING",   col: "amber" },
+  { at: 32, name: "BLAZING",   col: "warm"  },
+  { at: 48, name: "LAMPLIGHT", col: "warm"  }
+];
+function tierFor(combo){
+  var t = 0;
+  for (var i = 0; i < TIERS.length; i++) if (combo >= TIERS[i].at) t = i + 1;
+  return t;
+}
 function timeGain(){
   var gap = (Math.PI*2/S.lamps.length) / curSpeed();
   return Math.min(TIME_PER_LAMP, gap * 1.32);
@@ -278,6 +437,14 @@ function tap(){
     S.flash = 0.35; S.flashCol = SKIN.amber;
     burst(lx, ly, SKIN.amber, 16, 2.4);
     pluck(S.combo % SCALE.length, S.combo > 3);
+    var nt = tierFor(S.combo);
+    if (nt > S.tier){
+      S.tier = nt; S.tierPulse = 1; S.tierHold = 1.9;
+      var T = TIERS[nt-1];
+      S.flash = 0.55 + nt * 0.06; S.flashCol = SKIN[T.col]; S.shake = 4 + nt * 1.6;
+      burst(CX, CY, SKIN[T.col], 14 + nt * 9, 3.1);
+      riser(nt);
+    }
     var done = S.lamps.every(function(x){ return x.on; });
     if (done){
       S.ring++; S.combo += 2;
@@ -293,6 +460,7 @@ function tap(){
     }
   } else {
     S.combo = 0; S.stutter = 0.30;
+    S.tier = 0; S.tierHold = 0;
     S.timeLeft = Math.max(0, S.timeLeft - 0.55);
     S.flash = 0.22; S.flashCol = SKIN.red; S.shake = 3.4;
     clatter();
@@ -334,10 +502,10 @@ function gameOver(){
   MODE = "over"; stopPad();
   var beat = S.score > S.best;
   if (beat){ S.best = S.score; try{ localStorage.setItem("lamplight.best", String(S.best)); }catch(e){} }
-  el.finalScore.textContent = S.score.toLocaleString();
+  el.finalScore.textContent = num(S.score);
   el.finalRing.textContent = S.ring;
   el.finalLit.textContent = S.litTotal;
-  el.finalBest.textContent = S.best.toLocaleString();
+  el.finalBest.textContent = num(S.best);
   el.bestNote.classList.toggle("show", beat);
   show(el.over);
 }
@@ -348,7 +516,7 @@ function toggleMute(){
   muted = !muted;
   el.mute.textContent = muted ? "Sound off" : "Sound on";
   el.mute.style.color = muted ? "var(--red)" : "";
-  if (master) master.gain.value = muted ? 0 : 0.9;
+  if (master) master.gain.value = muted ? 0 : LEVEL;
 }
 el.mute.addEventListener("click", toggleMute);
 
@@ -442,35 +610,126 @@ function drawParts(dt){
   }
   g.globalAlpha = 1;
 }
+function fs(v, lo, hi){ return Math.max(lo, Math.min(hi, Math.round(v))); }
+function num(n){
+  /* Locale-neutral grouping. toLocaleString() prints 3.041 on a Turkish browser
+     and 3,041 on an English one, so the same run looked different per visitor. */
+  var s = String(Math.round(n)), out = '';
+  while (s.length > 3){ out = ' ' + s.slice(-3) + out; s = s.slice(0, -3); }
+  return s + out;
+}
+function rrect(x, y, w, h, r){
+  if (g.roundRect){ g.beginPath(); g.roundRect(x, y, w, h, r); return; }
+  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
 function drawHud(){
   if (MODE !== "play" && MODE !== "paused") return;
-  g.save();
-  g.textAlign="center"; g.textBaseline="middle";
-  g.fillStyle = SKIN.warm;
-  g.font = "400 " + Math.round(Math.min(W,H)*0.108) + "px Georgia, serif";
-  g.fillText(S.score.toLocaleString(), CX, CY - R*0.17);
-  g.font = "400 11px Georgia, serif"; g.fillStyle = "rgba(229,225,216,0.5)";
-  g.fillText("WARMTH", CX, CY + R*0.06);
-  if (S.combo > 1){
-    g.fillStyle = S.combo >= 8 ? SKIN.green : SKIN.amber;
-    g.font = "400 " + Math.round(Math.min(W,H)*0.032) + "px Georgia, serif";
-    g.fillText("x" + S.combo, CX, CY + R*0.24);
-  }
-  g.font = "400 10.5px Georgia, serif"; g.fillStyle = "rgba(229,225,216,0.45)";
-  g.fillText("RING " + S.ring, CX, CY + R*0.40);
-
-  var bw = Math.min(300, W*0.62), bh = 3, bx = CX-bw/2, by = Math.min(CY + R*1.42, H - 46);
-  var frac = Math.max(0, S.timeLeft/S.timeMax);
-  g.fillStyle = "rgba(229,225,216,0.12)"; g.fillRect(bx,by,bw,bh);
-  g.fillStyle = frac > 0.34 ? SKIN.amber : SKIN.red; g.fillRect(bx,by,bw*frac,bh);
-  g.font = "400 10px Georgia, serif"; g.fillStyle = "rgba(229,225,216,0.42)";
-  g.fillText("THE WARMTH RUNS OUT", CX, by + 18);
-
+  var U = Math.min(W, H), pad = Math.max(16, U * 0.045);
+  var tier = S.tier, tc = tier ? SKIN[TIERS[tier-1].col] : SKIN.amber;
   var lit = S.lamps.filter(function(l){return l.on;}).length;
-  g.fillText(lit + " / " + S.lamps.length + " LIT", CX, by - 14);
+  var frac = Math.max(0, S.timeLeft / S.timeMax);
+  var meta = "RING " + S.ring + "  \u00b7  " + lit + " / " + S.lamps.length + " LIT";
+
+  g.save();
+  g.textAlign = "center"; g.textBaseline = "middle";
+
+  /* The number stays inside the ring, which is the one thing the eye is already
+     on. Everything secondary goes outside it, and every y is clamped so a short
+     landscape window cannot push a label off the bottom. */
+  var scoreF = fs(U * (LAND ? 0.100 : 0.108), 28, 112);
+  var labF   = fs(U * 0.026, 10, 17);
+  var comboF = fs(U * 0.040 + tier * U * 0.0035, 14, 44);
+  var tierF  = fs(U * 0.020, 9, 15);
+
+  /* Portrait has a dead band above the ring, so the score moves there and the
+     ring centre is left to the combo. Landscape has no such band: the score
+     stays inside the ring and the stats go to the right. */
+  var scoreY = LAND ? CY - R * 0.14
+                    : Math.max(pad + scoreF * 0.62, CY - R * 1.62);
+  g.fillStyle = SKIN.warm;
+  g.font = "400 " + scoreF + "px Georgia, serif";
+  g.fillText(num(S.score), CX, scoreY);
+  g.font = "400 " + labF + "px Georgia, serif";
+  g.fillStyle = "rgba(229,225,216,0.46)";
+  g.fillText("WARMTH", CX, scoreY + scoreF * 0.58);
+
+  var comboX = LAND ? Math.min(W - pad, CX + R * 1.55) : CX;
+  var comboY = LAND ? CY - R * 0.34 : CY + R * 0.10;
+  var tierY = comboY + comboF * 0.95;
+  if (S.combo > 1){
+    g.fillStyle = tc;
+    g.font = "400 " + comboF + "px Georgia, serif";
+    g.fillText("x" + S.combo, comboX, comboY);
+    if (tier){
+      g.font = "400 " + tierF + "px Georgia, serif";
+      g.fillStyle = tc;
+      g.globalAlpha = 0.5 + 0.5 * Math.min(1, S.tierHold);
+      g.fillText(TIERS[tier-1].name, comboX, tierY);
+      g.globalAlpha = 1;
+    }
+  }
+
+  var metaY, barY;
+  if (LAND){
+    /* Leading is measured off the combo size, not a fixed multiple of it, so the
+       tier name and the ring line never share a pixel row at any viewport. */
+    metaY = Math.min(H - pad - 46, tierY + (tier ? Math.max(22, comboF * 0.78) : comboF * 0.55));
+    barY  = Math.min(H - pad - 14, CY + R * 1.30);
+  } else {
+    metaY = Math.min(H - pad - 52, CY + R * 1.24);
+    barY  = Math.min(H - pad - 26, metaY + 30);
+  }
+  g.font = "400 " + labF + "px Georgia, serif";
+  g.fillStyle = "rgba(229,225,216,0.42)";
+  g.fillText(meta, LAND ? comboX : CX, metaY);
+
+  var bw = LAND ? Math.min(W * 0.46, 460) : Math.min(W * 0.74, 470);
+  var bh = Math.max(4, U * 0.010);
+  var bx = CX - bw / 2;
+  var danger = frac < 0.22;
+  var pulse = danger ? 0.5 + 0.5 * Math.sin(S.t * 9) : 0;
+  g.fillStyle = "rgba(229,225,216,0.10)";
+  rrect(bx, barY, bw, bh, bh / 2); g.fill();
+  var bg2 = g.createLinearGradient(bx, 0, bx + bw, 0);
+  if (danger){ bg2.addColorStop(0, SKIN.red); bg2.addColorStop(1, "#f08a5e"); }
+  else if (frac < 0.5){ bg2.addColorStop(0, "#e2574c"); bg2.addColorStop(1, SKIN.amber); }
+  else { bg2.addColorStop(0, SKIN.amber); bg2.addColorStop(1, SKIN.warm); }
+  g.globalAlpha = 1 - pulse * 0.28;
+  g.fillStyle = bg2;
+  rrect(bx, barY, Math.max(bh, bw * frac), bh, bh / 2); g.fill();
+  g.globalAlpha = 1;
+  if (danger){
+    g.strokeStyle = "rgba(226,87,76," + (0.18 + pulse * 0.4).toFixed(2) + ")";
+    g.lineWidth = 1;
+    rrect(bx - 3, barY - 3, bw + 6, bh + 6, bh / 2 + 3); g.stroke();
+  }
+  g.font = "400 " + fs(U * 0.019, 9, 13) + "px Georgia, serif";
+  g.fillStyle = danger ? "rgba(226,87,76," + (0.6 + pulse * 0.4).toFixed(2) + ")" : "rgba(229,225,216,0.38)";
+  g.fillText(danger ? "THE WARMTH IS GOING" : "THE WARMTH RUNS OUT", CX,
+             Math.min(H - 8, barY + bh + fs(U * 0.024, 9, 15)));
   g.restore();
 }
+
 function drawFx(dt){
+  if (S.tierPulse > 0){
+    var T = TIERS[Math.max(0, S.tier - 1)];
+    var k = 1 - S.tierPulse, rad = R * (0.5 + k * 1.5);
+    g.save();
+    g.strokeStyle = SKIN[T.col]; g.globalAlpha = S.tierPulse * 0.5;
+    g.lineWidth = Math.max(1, 7 * S.tierPulse);
+    g.beginPath(); g.arc(CX, CY, rad, 0, 6.2832); g.stroke();
+    var bl = g.createRadialGradient(CX, CY, rad * 0.2, CX, CY, rad * 1.25);
+    bl.addColorStop(0, "rgba(246,233,215," + (S.tierPulse * 0.16).toFixed(3) + ")");
+    bl.addColorStop(1, "rgba(246,233,215,0)");
+    g.globalAlpha = 1; g.fillStyle = bl;
+    g.beginPath(); g.arc(CX, CY, rad * 1.25, 0, 6.2832); g.fill();
+    g.restore();
+    S.tierPulse = Math.max(0, S.tierPulse - dt * 1.35);
+  }
+  if (S.tierHold > 0) S.tierHold = Math.max(0, S.tierHold - dt * 0.55);
   if (S.flash > 0){
     g.fillStyle = S.flashCol;
     g.globalAlpha = S.flash * 0.16;

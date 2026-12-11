@@ -1,7 +1,7 @@
 # LAMPLIGHT
 
 <div align="center">
-  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of ten lamps around a dark field, eight of them lit in amber, a flare travelling the ring, the centre reading 3.898 warmth, combo x53, ring 6">
+  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of ten lamps around a dark field, five of them lit in amber, a flare travelling the ring, the centre reading 3 314 warmth, combo x50 at the LAMPLIGHT tier, ring 6">
 </div>
 
 One button. A flare runs a ring of unlit lamps; you press while it is passing the lamp that is
@@ -19,7 +19,7 @@ open index.html
 ```
 
 That is the entire installation. The whole thing — geometry, particles, audio — is generated at
-runtime from about 18 KB of JavaScript inside one 24 KB HTML file.
+runtime from 28 KB of JavaScript inside one 36 KB HTML file (11.7 KB gzipped).
 
 ## Why it is built this way
 
@@ -47,13 +47,19 @@ Everything below was measured, not estimated. The game exposes `window.__probe()
 `window.__autoTick()` and `window.__game` so a headless Chrome session can play it and report state.
 The harness drives it with an autopilot whose aim is configurable through `window.__autoSkew`.
 
-| Autopilot | Result at 26 s |
-|---|---|
-| Skilled (fires at 45% of the window) | ring 7, 4 993 warmth, 45 lamps lit, 11.94 s of timer left, combo x57 |
-| Early presser (fires past the window) | ring 1, 0 lamps lit, score 0, out before 21 s |
+| Autopilot | Polling | Result |
+|---|---|---|
+| Skilled (fires at 45% of the window) | Node loop, ~16 ms + eval overhead | ring 7, 4 631–5 187 warmth, 45 lamps, combo x57, ~12 s left |
+| Skilled, same aim | `requestAnimationFrame` in the page (60 Hz) | ring 8, 6 853–7 028 warmth, 58–59 lamps, combo x72, timer reaches 0 |
+| Early presser (fires past the window) | Node loop | ring 1, 0 lamps lit, score 0, out before 21 s |
 
-Two profiles, because a difficulty curve that only has one end is not a curve. The skilled run still
-*ends*: the timer drains faster than perfect play refunds it by roughly ring 7. The bad run scores
+The two skilled rows are the same bot, only asked at a different rate. A page-frame bot presses
+within one frame of the window opening and gets ~40% further; both runs still **end**, and the 60 Hz
+one ends with the timer at exactly zero. That is the ceiling: perfect machine timing cannot make the
+run infinite, it can only push the death from ring 7 to ring 8.
+
+Five Node-polled skilled runs landed between 4 631 and 5 187, so the range is quoted instead of one
+"official" number — the harness is a real-time loop, not a deterministic replay. The bad run scores
 exactly zero, so the game cannot be won by mashing.
 
 ### Time economy
@@ -80,26 +86,91 @@ flare often had to sweep most of a revolution before there was anything to do. M
 the skilled autopilot reached ring 2 at 4 s instead of still being on ring 1 with one lamp lit.
 A timing game cannot afford dead air at the start of a run.
 
+## Milestones
+
+A streak is the only thing the score multiplies, so it is the only thing worth celebrating. Five
+thresholds sit on the combo counter:
+
+```js
+var TIERS = [
+  { at: 8,  name: "STEADY",    col: "green" },
+  { at: 16, name: "WARM",      col: "amber" },
+  { at: 24, name: "GLOWING",   col: "amber" },
+  { at: 32, name: "BLAZING",   col: "warm"  },
+  { at: 48, name: "LAMPLIGHT", col: "warm"  }
+];
+```
+
+Crossing one fires a screen flash tinted to the tier colour (0.61–0.85 alpha), a 5.6–12 px shake, a 23–59 particle burst
+from the ring centre, and a `riser()` — a bandpassed noise swell from 420 Hz to 6.8 kHz under a sine
+fifth stack that bends up 6% across the swell. Nothing about it is random: the tier is drawn from the
+combo, so a player who understands the streak can see exactly what the next one costs.
+
+A miss zeroes the tier and the hold value with it, which is why the tier name fades in rather than
+snapping — `0.5 + 0.5 * min(1, tierHold)` keeps the label half-lit for the first second, so the
+reward reads as something being *held* rather than a badge being stamped.
+
 ## Audio
 
-No sound files. Every sound is synthesised through WebAudio on a pentatonic scale:
+No sound files. Everything is synthesised through WebAudio, and the last pass was spent making it
+sound like a room rather than a tone generator:
 
-- `pluck()` — triangle oscillator through a lowpass, pitch stepping up the scale with the combo
-- `clatter()` — noise buffer through a 900 Hz highpass for a miss
-- `ring_chime()` — full ring completed
-- `startPad()` — two detuned sine oscillators at 98 Hz with a 0.11 Hz LFO on the gain
+- **A bus, not a speaker.** Every voice goes through `bus → DynamicsCompressor(-15 dB, knee 9,
+  ratio 3.4) → master (0.62) → destination`, so a 12-lamp ring completing while the flare is mid-sweep
+  cannot clip into a click.
+- **A reverb built from noise.** `impulse()` generates a 1.9 s stereo response at runtime: filtered
+  noise with a `(1 - t)^2.4` decay, a 6 / 11 ms inter-ear pre-delay, and four early reflections spaced
+  13.1 ms apart with alternating polarity. Cheap algorithmic reverb sounds like fizz because the tail
+  keeps its treble; a 5.2 kHz lowpass on the wet path takes it away. If the convolver is unavailable
+  the `try` block leaves `verbIn` null and the game plays fully dry.
+- **Plucks with body.** `pluck()` stacks five partials at `1, 2, 3, 4.02, 5.1` — the detuned fourth
+  and fifth are what make it a bell instead of a sine — each lasting `1 / (1 + i·0.55)` as long as the one below it and scaled
+  `0.85 / (i+1)^1.7` in level, every partial stretched 0.4% over 200 ms for inharmonic metal. The whole
+  voice runs through a lowpass that falls 3 kHz → 780 Hz in 340 ms, so higher combos get brighter
+  without getting harsher, and an 8 ms bandpassed noise transient at 2.1 kHz (3.4 kHz on bright hits)
+  gives the attack a finger on it. Any partial above 42% of the sample rate is skipped, so the pitch
+  ladder can climb without aliasing.
+- **Misses are stereo noise.** `clatter()` fills a two-channel buffer with independently enveloped
+  filtered noise and sweeps a bandpass from 1.4 kHz to 4.2 kHz in 160 ms, so the shards move instead
+  of just stopping.
+- **A ring completing is an arpeggio.** `ring_chime()` calls `pluck()` on scale steps 0, 7, 12, 19,
+  78 ms apart, all in the bright voice.
+- **The pad is a room tone.** `startPad()` runs a 98 Hz sine against a 98 Hz triangle detuned 0.6%
+  through a 620 Hz lowpass, panned −0.18, with a 0.11 Hz LFO at depth 0.022 on the gain; it fades in
+  over 2.2 s. `stopPad()` nulls the node list before disconnecting so a pause cannot orphan
+  oscillators.
 
 The AudioContext is created on the first user gesture, so nothing is blocked by autoplay policy.
+
+## Layout
+
+The ring is sized from the viewport, not from a fixed canvas: `R = min(W, H) * 0.38` in landscape and
+`* 0.36` in portrait, capped at 42% of the short edge. Past a 1.12 aspect ratio the HUD switches
+columns: the score stays inside the ring, and the combo, tier and ring line move to a right rail,
+because the band between a ring and the bottom of a phone held sideways is too small to hold both.
+Every label y is clamped against `H - pad`, so a 320 px-tall window cannot push the timer text off
+screen.
+
+The DOM chrome uses `calc(14px + env(safe-area-inset-top, 0px))` and its siblings, so the pause and
+mute buttons clear a notch instead of hiding under one. Number grouping is done by hand (`3 310`) because `toLocaleString()` prints `3.041` on a Turkish browser and `3,041` on an English
+one, and the same run should not look different depending on where the player is.
+
+The canvas backing store is capped at `devicePixelRatio` 2. A 3x phone would otherwise be filling 2.25x
+the pixels for a ring of glowing dots, and the frame budget is spent better on the flare trail.
 
 ## Testing
 
 ```
-node tools/test-lamplight.cjs
+node tools/test-lamplight.cjs           # assertions + the autopilot difficulty run
+SKEW=1.4 node tools/test-lamplight.cjs  # the early-presser profile
+node tools/capture-docs.cjs             # the four 1280x800 frames into docs/raw/
+python3 tools/build-docs.py             # docs/*.png, captions read from docs/raw/state.json
+node tools/shots-viewports.cjs          # five viewports: menu, play and tier geometry
 ```
 
-The harness in `tools/` launches headless Chrome over CDP, loads the file, plays it with the
-autopilot, and asserts: no `Runtime.exceptionThrown`, no console errors, exactly one network
-request (the file itself), and a readable final state. Latest run:
+The harness launches headless Chrome over CDP, loads the file, plays it with the autopilot, and
+asserts: no `Runtime.exceptionThrown`, no console errors, exactly one network request (the file
+itself), and a readable final state. Latest run:
 
 ```
 AG_ISTEKLERI: 1 harici: 0
@@ -107,11 +178,17 @@ HATALAR: yok
 KONSOL: temiz
 ```
 
+`capture-docs.cjs` drives the autopilot from the page's own `requestAnimationFrame` loop instead of
+polling it from Node. That matters: a screenshot taken between polls stalls the bot, and the README
+would then be publishing a score the game never actually allowed. It also writes `docs/raw/state.json`
+with the real probe state behind each frame, and `build-docs.py` reads its captions from that file, so
+the labels cannot drift away from the images.
+
 ## What a run looks like
 
 | The menu | First refunds | The ring went dark |
 |---|---|---|
-| ![The LAMPLIGHT card: the rules in one paragraph, a LIGHT THE FIRST button, and the control line reading space or tap, M mute, ESC pause](docs/menu.png) | ![Early run: warmth 330, combo x12, five lamps lit on the ring with the flare mid-sweep and the drain bar under it](docs/play.png) | ![Game over card: THE RING WENT DARK, 3.898 warmth, ring 6, 43 lamps, best 3.898, and an AGAIN button](docs/gameover.png) |
+| ![The LAMPLIGHT card: the rules in one paragraph, a LIGHT THE FIRST button, and the control line reading space or tap, M mute, ESC pause](docs/menu.png) | ![Early run: 550 warmth in the centre of the ring, x17 WARM in the right column, RING 3 · 2 / 7 LIT under it, and the drain bar across the bottom](docs/play.png) | ![Game over card: THE RING WENT DARK, 7 028 warmth, ring 8, 59 lamps, best 7 028, A NEW PERSONAL BEST, and an AGAIN button](docs/gameover.png) |
 
 Every frame above is the game itself at 1280×800, captured headlessly — no mockups, no
 promotional renders.
