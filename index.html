@@ -161,7 +161,7 @@
     <div class="gap" id="boardGap"></div>
     <table class="tbl"><thead><tr><th>#</th><th>warmth</th><th>ring</th><th>lamps</th><th>streak</th><th>time</th><th>date</th></tr></thead><tbody id="boardRows"></tbody></table>
     <div class="rec" id="boardRec"></div>
-    <div class="local">stored in this browser only · nothing is uploaded</div>
+    <div class="local" id="localNote">stored in this browser only · nothing is uploaded</div>
     <div class="acts"><button class="cta" id="boardStart">Light the first</button><button class="cta ghost" id="boardBack">Back</button></div>
   </div>
 
@@ -567,8 +567,12 @@ var el = {
   board:document.getElementById("board"), boardRows:document.getElementById("boardRows"),
   boardRank:document.getElementById("boardRank"), boardGap:document.getElementById("boardGap"),
   boardRec:document.getElementById("boardRec"), overRank:document.getElementById("overRank"),
-  menuRank:document.getElementById("menuRank")
+  menuRank:document.getElementById("menuRank"),
+  localNote:document.getElementById("localNote")
 };
+/* The APK carries this exact file, and "browser" is the wrong noun for something opened from a
+   launcher icon. The WebView announces itself in the user agent, so the copy can follow. */
+if (/; wv\)/.test(navigator.userAgent)) el.localNote.textContent = "stored on this device only · nothing is uploaded";
 function show(node){ node.classList.remove("hide"); node.classList.add("show"); }
 function paintMenuRank(){ el.menuRank.innerHTML = S.best ? rankHTML(S.best) : ""; }
 function hide(node){ node.classList.add("hide"); node.classList.remove("show"); }
