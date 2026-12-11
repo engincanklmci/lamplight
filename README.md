@@ -1,8 +1,16 @@
 # LAMPLIGHT
 
+<div align="center">
+  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of ten lamps around a dark field, eight of them lit in amber, a flare travelling the ring, the centre reading 3.898 warmth, combo x53, ring 6">
+</div>
+
 One button. A flare runs a ring of unlit lamps; you press while it is passing the lamp that is
 primed. Light the whole ring and it grows. Every lamp you light gives back a little of the warmth
 you are spending, and the warmth is the timer.
+
+**[▶ Play it in the browser](https://engincanklmci.github.io/lamplight/)** ·
+[itch.io release](https://engincanklmci.itch.io/lamplight) ·
+[devlog: how the difficulty was measured](https://engincanklmci.itch.io/lamplight/devlog/1849645/the-difficulty-curve-is-a-headless-chrome-run-not-a-feeling)
 
 Single file, no build step, no dependencies, no network.
 
@@ -98,6 +106,15 @@ AG_ISTEKLERI: 1 harici: 0
 HATALAR: yok
 KONSOL: temiz
 ```
+
+## What a run looks like
+
+| The menu | First refunds | The ring went dark |
+|---|---|---|
+| ![The LAMPLIGHT card: the rules in one paragraph, a LIGHT THE FIRST button, and the control line reading space or tap, M mute, ESC pause](docs/menu.png) | ![Early run: warmth 330, combo x12, five lamps lit on the ring with the flare mid-sweep and the drain bar under it](docs/play.png) | ![Game over card: THE RING WENT DARK, 3.898 warmth, ring 6, 43 lamps, best 3.898, and an AGAIN button](docs/gameover.png) |
+
+Every frame above is the game itself at 1280×800, captured headlessly — no mockups, no
+promotional renders.
 
 ## Credits
 
