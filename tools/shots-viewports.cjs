@@ -47,7 +47,18 @@ const VIEWPORTS = [
     }
   });
   const send = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-  const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true }); return r && r.result && r.result.result ? r.result.result.value : null; };
+  /* An injected expression that throws comes back as exceptionDetails with no value,
+     which otherwise reads as "the probe returned nothing" and hides the real failure. */
+  const ev = async expr => {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+    const inner = r && r.result ? r.result : {};
+    if (inner.exceptionDetails) {
+      const e = inner.exceptionDetails;
+      errors.push('EVAL: ' + (e.exception ? (e.exception.description || e.exception.value || '').split('\n')[0] : e.text));
+      return null;
+    }
+    return inner.result ? inner.result.value : null;
+  };
 
   await send('Page.enable'); await send('Runtime.enable');
 
@@ -69,6 +80,9 @@ const VIEWPORTS = [
         scrollable:c.scrollHeight>c.clientHeight+1,
         offTop:r.top<0, offBottom:r.bottom>window.innerHeight+1});
     })()`);
+
+    const M = JSON.parse(menuFit || '{}');
+    if (M.scrollable || M.offTop || M.offBottom) errors.push(vp.name + ' MENU-FIT: ' + menuFit);
 
     await ev('window.__autoSkew = 0.45; window.__game.start()');
     // drive to a milestone tier
@@ -106,6 +120,88 @@ const VIEWPORTS = [
         R:Math.round(R),U:Math.round(U),land:innerWidth>=innerHeight*1.12});
     })()`);
     console.log(vp.name.padEnd(16), 'menu', menuFit, '| play', hud);
+
+    /* The board has to be the product of a real run. The profile is shared across
+       viewports, so the ledger is reset first: otherwise every assertion below
+       measures whichever run count the previous viewport happened to leave behind. */
+    await ev(`(function(){
+      var S = window.__game.state(), sv = window.__game.save();
+      sv.best = 0; sv.scores = []; sv.deepest = 0; sv.mostLit = 0; sv.longestRun = 0;
+      S.score = 4851; S.ring = 6; S.litTotal = 35; S.bestCombo = 45; S.elapsed = 61;
+      window.__game.over();
+    })()`);
+    await sleep(220);
+    await send('Page.captureScreenshot', { format: 'png' }).then(sh =>
+      fs.writeFileSync(`${OUT}/${vp.name}-over.png`, Buffer.from(sh.result.data, 'base64')));
+    const ov = await ev(`JSON.stringify({
+      shown: document.getElementById('over').classList.contains('show'),
+      rank: (document.getElementById('overRank').textContent || '').trim(),
+      note: (document.getElementById('bestNote').textContent || '').trim(),
+      noteOn: document.getElementById('bestNote').classList.contains('show')
+    })`);
+
+    await ev(`document.getElementById('overBoard').click()`);
+    await sleep(220);
+    await send('Page.captureScreenshot', { format: 'png' }).then(sh =>
+      fs.writeFileSync(`${OUT}/${vp.name}-board.png`, Buffer.from(sh.result.data, 'base64')));
+    const bd = await ev(`(function(){
+      var c = document.getElementById('board'), r = c.getBoundingClientRect();
+      var stored = (JSON.parse(localStorage.getItem('lamplight.v2') || '{}').scores || []);
+      return JSON.stringify({
+        shown: c.classList.contains('show'),
+        rows: document.querySelectorAll('#boardRows tr').length,
+        cols: document.querySelectorAll('#board .tbl th').length,
+        cells: (document.querySelector('#boardRows tr') || {}).childElementCount || 0,
+        rank: (document.getElementById('boardRank').textContent || '').trim(),
+        gap: (document.getElementById('boardGap').textContent || '').trim(),
+        stored: stored.length, run: stored[0] || null,
+        offBottom: Math.round(r.bottom - innerHeight), offTop: Math.round(-r.top),
+        scrolls: document.documentElement.scrollHeight - window.innerHeight,
+        cardX: c.scrollWidth - c.clientWidth, cardY: c.scrollHeight - c.clientHeight
+      });
+    })()`);
+    console.log(vp.name.padEnd(16), 'over', ov, '| board', bd);
+    const O = JSON.parse(ov || '{}'), B = JSON.parse(bd || '{}');
+    if (!O.shown || O.rank !== 'Beacon') errors.push(vp.name + ' RANK: ' + ov);
+    if (!O.noteOn || !/promoted/i.test(O.note)) errors.push(vp.name + ' PROMOTE: ' + ov);
+    if (!B.shown || B.rows !== 1 || B.cols !== 7 || B.cells !== 7) errors.push(vp.name + ' BOARD: ' + bd);
+    if (B.stored !== 1 || !B.run || B.run.t !== 61 || B.run.ring !== 6) errors.push(vp.name + ' STORE: ' + bd);
+    if (B.rank !== 'Beacon' || B.gap !== '1 149 to Sunkeeper') errors.push(vp.name + ' GAP: ' + bd);
+    if (B.offBottom > 1 || B.offTop > 1 || B.scrolls > 1) errors.push(vp.name + ' FIT: ' + bd);
+    if (B.cardX > 0 || B.cardY > 0) errors.push(vp.name + ' CARD-OVERFLOW: ' + bd);
+
+    /* Mid-ladder is the state a player actually lives in: two runs, a rank that is not
+       the top one, a gap to close and a record strip. The single-run case above proves
+       none of that wiring. */
+    await ev(`(function(){
+      var sv = window.__game.save(), S = window.__game.state();
+      sv.best = 0; sv.scores = []; sv.deepest = 0; sv.mostLit = 0; sv.longestRun = 0;
+      S.score = 850; S.ring = 3; S.litTotal = 12; S.bestCombo = 14; S.elapsed = 28; window.__game.over();
+      S.score = 1500; S.ring = 4; S.litTotal = 19; S.bestCombo = 22; S.elapsed = 44; window.__game.over();
+      window.__game.board('over');
+    })()`);
+    await sleep(220);
+    const bd2 = await ev(`(function(){
+      return JSON.stringify({
+        rows: document.querySelectorAll('#boardRows tr').length,
+        rank: (document.getElementById('boardRank').textContent || '').trim(),
+        gap: (document.getElementById('boardGap').textContent || '').trim(),
+        rec: (document.getElementById('boardRec').textContent || '').trim(),
+        top: (document.querySelector('#boardRows tr') || {}).textContent || ''
+      });
+    })()`);
+    await ev(`document.getElementById('boardBack').click()`);
+    await sleep(160);
+    const back = await ev(`(function(){ return JSON.stringify({
+      board: document.getElementById('board').classList.contains('show'),
+      over: document.getElementById('over').classList.contains('show'),
+      mode: window.__game.mode()
+    }); })()`);
+    console.log(vp.name.padEnd(16), 'board2', bd2, '| back', back);
+    const C = JSON.parse(bd2 || '{}'), K = JSON.parse(back || '{}');
+    if (C.rows !== 2 || C.rank !== 'Lantern' || C.gap !== '500 to Hearth') errors.push(vp.name + ' LADDER: ' + bd2);
+    if (!/deepest ring 4/.test(C.rec) || !/0:44/.test(C.top)) errors.push(vp.name + ' RECORDS: ' + bd2);
+    if (K.board || !K.over || K.mode !== 'over') errors.push(vp.name + ' BACK: ' + back);
   }
 
   console.log('HATALAR:', errors.length ? errors.join(' ;; ') : 'yok');

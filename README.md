@@ -1,7 +1,7 @@
 # LAMPLIGHT
 
 <div align="center">
-  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of ten lamps around a dark field, five of them lit in amber, a flare travelling the ring, the centre reading 3 314 warmth, combo x50 at the LAMPLIGHT tier, ring 6">
+  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of ten lamps around a dark field, four of them lit in amber, a flare travelling the ring, the centre reading 3 633 warmth, combo x53, ring 6">
 </div>
 
 One button. A flare runs a ring of unlit lamps; you press while it is passing the lamp that is
@@ -19,7 +19,7 @@ open index.html
 ```
 
 That is the entire installation. The whole thing — geometry, particles, audio — is generated at
-runtime from 28 KB of JavaScript inside one 36 KB HTML file (11.7 KB gzipped).
+runtime from 32 KB of JavaScript inside one 43 KB HTML file (13.9 KB gzipped).
 
 ## Why it is built this way
 
@@ -158,14 +158,40 @@ one, and the same run should not look different depending on where the player is
 The canvas backing store is capped at `devicePixelRatio` 2. A 3x phone would otherwise be filling 2.25x
 the pixels for a ring of glowing dots, and the frame budget is spent better on the flare trail.
 
+## Ranks and the hall of fame
+
+Every run is recorded locally: the top ten by warmth, each with ring depth, lamps lit, best streak,
+run length and date, plus three all-time records (deepest ring, most lamps, longest run). The file
+never talks to a server, so the board says so in its own footer — *stored in this browser only ·
+nothing is uploaded* — and the rank line says *on this device*. There is no global leaderboard to
+rank against, and pretending there is one would be the cheapest way to lose a player's trust.
+
+Warmth buys a title, not a badge. The thresholds were set by running the autopilot four times and
+reading what it actually scored — **3 984 / 4 851 / 5 350 / 6 940** — rather than by picking round
+numbers. The spread is the timer, not the play: the bot misses nothing, but it cannot choose how
+long the clock lets it live.
+
+| Warmth | Title | Why the colour |
+|---|---|---|
+| 0 | Matchstick | spent ash, the greyest token in the skin |
+| 400 | Ember | the coal before it catches |
+| 1 000 | Lantern | amber glass |
+| 2 000 | Hearth | gold, the colour of a room that is warm |
+| 3 400 | Beacon | pale flame, visible from outside |
+| 6 000 | Sunkeeper | the whitest token the theme has |
+
+The ladder is one continuous ramp from ash to white, drawn from the same six tokens the ring uses,
+so a rank never introduces a colour the game has not already taught the player. Sunkeeper sits above
+the median bot run and below its best: reachable, not already handed out.
+
 ## Testing
 
 ```
 node tools/test-lamplight.cjs           # assertions + the autopilot difficulty run
 SKEW=1.4 node tools/test-lamplight.cjs  # the early-presser profile
-node tools/capture-docs.cjs             # the four 1280x800 frames into docs/raw/
+node tools/capture-docs.cjs             # the five 1280x800 frames into docs/raw/
 python3 tools/build-docs.py             # docs/*.png, captions read from docs/raw/state.json
-node tools/shots-viewports.cjs          # five viewports: menu, play and tier geometry
+node tools/shots-viewports.cjs          # five viewports: menu, play, tier, over and board
 ```
 
 The harness launches headless Chrome over CDP, loads the file, plays it with the autopilot, and
@@ -178,6 +204,15 @@ HATALAR: yok
 KONSOL: temiz
 ```
 
+`shots-viewports.cjs` is the layout gate. For each of five viewports (390×844, 844×390, 360×640,
+1024×768, 1440×900) it plays to a milestone tier, then drives a real `gameOver()` against a reset
+profile and opens the board, and asserts the boring things that break first: the menu card fits
+without scrolling, the board card has no internal scroll of its own (`scrollWidth - clientWidth` must
+be zero — the table used to be sized against `90vw`, which is the viewport and not the card, so it
+pushed the date column off by 30 px on every device), one and two-run histories both render the right
+row count, the gap line reads `1 149 to Sunkeeper` rather than a made-up number, and Back returns to
+the card the player came from. Latest run: `HATALAR: yok`.
+
 `capture-docs.cjs` drives the autopilot from the page's own `requestAnimationFrame` loop instead of
 polling it from Node. That matters: a screenshot taken between polls stalls the bot, and the README
 would then be publishing a score the game never actually allowed. It also writes `docs/raw/state.json`
@@ -186,9 +221,9 @@ the labels cannot drift away from the images.
 
 ## What a run looks like
 
-| The menu | First refunds | The ring went dark |
-|---|---|---|
-| ![The LAMPLIGHT card: the rules in one paragraph, a LIGHT THE FIRST button, and the control line reading space or tap, M mute, ESC pause](docs/menu.png) | ![Early run: 550 warmth in the centre of the ring, x17 WARM in the right column, RING 3 · 2 / 7 LIT under it, and the drain bar across the bottom](docs/play.png) | ![Game over card: THE RING WENT DARK, 7 028 warmth, ring 8, 59 lamps, best 7 028, A NEW PERSONAL BEST, and an AGAIN button](docs/gameover.png) |
+| The menu | First refunds | The ring went dark | Hall of fame |
+|---|---|---|---|
+| ![The LAMPLIGHT card: the rules in one paragraph, a LANTERN rank line, a LIGHT THE FIRST button, and the control line reading space or tap, M mute, ESC pause](docs/menu.png) | ![Early run: 636 warmth in the centre of the ring, x19 WARM beside it, RING 3 under that, and the drain bar across the bottom](docs/play.png) | ![Game over card: THE RING WENT DARK, 6 654 warmth, ring 8, 58 lamps, best 6 654, the BEACON rank line, PROMOTED TO BEACON, and AGAIN and RECORDS buttons](docs/gameover.png) | ![Hall of fame card: BEACON, 650 TO SUNKEEPER, five runs in a seven column table, the records line, and STORED IN THIS BROWSER ONLY · NOTHING IS UPLOADED](docs/board.png) |
 
 Every frame above is the game itself at 1280×800, captured headlessly — no mockups, no
 promotional renders.

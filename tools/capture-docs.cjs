@@ -85,6 +85,17 @@ const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}
   await sleep(700);
   await shot('04-over.png');
 
+  /* The hall of fame reads as empty without history, so the docs frame is seeded with
+     the run log a returning player would actually have accumulated. */
+  await ev('(function(){' +
+    'var sv = window.__game.save(), S = window.__game.state();' +
+    'sv.best = 0; sv.scores = []; sv.deepest = 0; sv.mostLit = 0; sv.longestRun = 0;' +
+    '[[5350,7,50,62,26],[3120,5,32,41,24],[1980,4,21,26,21],[1240,3,14,18,19],[640,2,8,11,15]].forEach(function(r){' +
+    'S.score=r[0]; S.ring=r[1]; S.litTotal=r[2]; S.bestCombo=r[3]; S.elapsed=r[4]; window.__game.over(); });' +
+    'window.__game.board("over"); return true; })()');
+  await sleep(400);
+  await shot('05-board.png');
+
   fs.writeFileSync(path.join(OUT, 'state.json'), JSON.stringify(state, null, 1) + '\n');
 
   chrome.kill();

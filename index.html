@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <style>
   :root{
-    --ink:#151514; --cream:#e5e1d8; --amber:#e8b04b; --green:#7fb069; --red:#e2574c;
+    --ink:#151514; --cream:#e5e1d8; --amber:#e8b04b; --red:#e2574c;
     --warm:#f6e9d7; --dim:rgba(229,225,216,.55);
   }
   *{box-sizing:border-box;margin:0;padding:0}
@@ -53,7 +53,23 @@
   #over .row div{min-width:84px}
   #over .row b{display:block;font-size:clamp(20px,4.4vw,30px);font-weight:400;color:var(--warm)}
   #over .row i{display:block;font-style:normal;font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim);margin-top:6px}
-  .newbest{margin-top:18px;color:var(--green);letter-spacing:.20em;text-transform:uppercase;font-size:12px;opacity:0;transition:opacity .4s ease}
+  /* Rank is a title, not a stat: it is set in the display face with a faceted mark,
+     so it reads as an award rather than another number on the card. */
+  .rankline{margin-top:16px;font-size:clamp(14px,3.2vw,19px);letter-spacing:.26em;text-transform:uppercase;color:var(--amber)}
+  .rankline i{display:inline-block;width:7px;height:7px;background:currentColor;transform:rotate(45deg);margin-right:11px;vertical-align:2px}
+  .gap{margin-top:7px;font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
+  .acts{margin-top:26px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .acts .cta{margin-top:0}
+  .cta.ghost{border-color:rgba(229,225,216,.26);color:var(--cream)}
+  .cta.ghost:hover{background:rgba(229,225,216,.14);color:var(--warm)}
+  #board .tbl{width:100%;margin:20px auto 0;border-collapse:collapse;font-size:clamp(12px,2.6vw,14px)}
+  #board .tbl th{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);font-weight:400;text-align:right;padding:0 0 9px}
+  #board .tbl td{text-align:right;padding:6px 0;color:var(--cream);border-top:1px solid rgba(229,225,216,.09);font-variant-numeric:tabular-nums}
+  #board .tbl th:first-child,#board .tbl td:first-child{text-align:center;color:var(--amber);width:20px;opacity:.7}
+  #board .tbl td.w{color:var(--amber)}
+  #board .rec{margin-top:16px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+  #board .local{margin-top:10px;font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:rgba(229,225,216,.34)}
+  .newbest{margin-top:18px;color:var(--amber);letter-spacing:.20em;text-transform:uppercase;font-size:12px;opacity:0;transition:opacity .4s ease}
   .newbest.show{opacity:1}
   .cred{margin-top:26px;font-size:11.5px;line-height:1.9;color:var(--dim)}
   .cred a{color:rgba(232,176,75,.85);text-decoration:none;border-bottom:1px solid rgba(232,176,75,.3)}
@@ -84,6 +100,20 @@
     .cta{padding:15px 30px;min-height:46px}
     .tr button{padding:9px 13px}
   }
+  /* 640px is the usual vertical budget on a small Android phone. If the menu has to
+     scroll, the call to action sits under the fold on the first thing a player sees. */
+  @media (orientation:portrait) and (max-height:700px){
+    .card{padding:18px 20px;max-height:92vh}
+    h1{font-size:clamp(26px,8vw,38px)}
+    h1 span{margin-top:8px}
+    .rule{margin:12px auto}
+    p.how{font-size:13.5px;line-height:1.55}
+    .rankline{margin-top:10px;font-size:14px}
+    .acts{margin-top:16px;gap:12px}
+    .keys{margin-top:12px}
+    .cred{margin-top:14px;font-size:11px;line-height:1.65}
+    #over .row{margin-top:14px}
+  }
   @media (prefers-reduced-motion:reduce){.card,.newbest{transition:opacity .2s ease}.card{transform:translate(-50%,-50%)}.card.show{transform:translate(-50%,-50%)}}
 </style>
 </head>
@@ -100,8 +130,9 @@
     <p class="how">A flare runs around a ring of unlit lamps. <b>One lamp is primed.</b>
        Tap while the flare is passing it and the lamp catches. Light the whole ring to grow it,
        and every lamp you light returns a little of the warmth you are spending.</p>
-    <button class="cta" id="startBtn">Light the first</button>
-    <div class="keys"><kbd>Space</kbd> or tap · <kbd>M</kbd> mute · <kbd>Esc</kbd> pause</div>
+    <div class="rankline" id="menuRank"></div>
+    <div class="acts"><button class="cta" id="startBtn">Light the first</button><button class="cta ghost" id="menuBoard">Records</button></div>
+    <div class="keys"><kbd>Space</kbd>&nbsp;or tap · <kbd>M</kbd>&nbsp;mute · <kbd>Esc</kbd>&nbsp;pause</div>
     <div class="cred">Made by one person in Istanbul as <b>Upstate Interactive</b>.<br>
       Art, audio and code are generated in this one file at runtime — no downloads, no trackers.<br>
       Development was AI-assisted; direction, tuning and testing were human.</div>
@@ -116,11 +147,22 @@
       <div><b id="finalLit">0</b><i>lamps</i></div>
       <div><b id="finalBest">0</b><i>best</i></div>
     </div>
+    <div class="rankline" id="overRank"></div>
     <div class="newbest" id="bestNote">a new personal best</div>
-    <button class="cta" id="againBtn">Again</button>
+    <div class="acts"><button class="cta" id="againBtn">Again</button><button class="cta ghost" id="overBoard">Records</button></div>
     <div class="cred">If it gave you a good minute, that is already the win.<br>
       <a href="https://engincanklmci.itch.io/lamplight" target="_blank" rel="noopener">itch.io</a> ·
       <a href="https://github.com/engincanklmci" target="_blank" rel="noopener">source</a></div>
+  </div>
+
+  <div class="card hide" id="board">
+    <div class="lab">hall of fame</div>
+    <div class="rankline" id="boardRank"></div>
+    <div class="gap" id="boardGap"></div>
+    <table class="tbl"><thead><tr><th>#</th><th>warmth</th><th>ring</th><th>lamps</th><th>streak</th><th>time</th><th>date</th></tr></thead><tbody id="boardRows"></tbody></table>
+    <div class="rec" id="boardRec"></div>
+    <div class="local">stored in this browser only · nothing is uploaded</div>
+    <div class="acts"><button class="cta" id="boardStart">Light the first</button><button class="cta ghost" id="boardBack">Back</button></div>
   </div>
 
   <div class="card hide" id="paused">
@@ -347,7 +389,37 @@ var S = {
   shake: 0, flash: 0, flashCol: SKIN.amber, trail: [], parts: [], stutter: 0, grace: 0,
   best: 0, t: 0, tier: 0, tierPulse: 0, tierHold: 0
 };
-try { S.best = parseInt(localStorage.getItem("lamplight.best")||"0",10)||0; } catch(e){}
+/* One key, one shape. The first build stored a bare "lamplight.best" string, so that
+   number is read back once and carried forward rather than silently abandoned. */
+var SAVE = { best:0, scores:[], deepest:0, mostLit:0, longestRun:0 };
+try {
+  var raw = JSON.parse(localStorage.getItem("lamplight.v2") || "null");
+  if (raw && typeof raw === "object") {
+    SAVE = Object.assign(SAVE, raw);
+    if (!Array.isArray(SAVE.scores)) SAVE.scores = [];
+  } else {
+    SAVE.best = parseInt(localStorage.getItem("lamplight.best") || "0", 10) || 0;
+  }
+} catch (e) {}
+S.best = SAVE.best || 0;
+function persist(){ try { localStorage.setItem("lamplight.v2", JSON.stringify(SAVE)); } catch (e) {} }
+
+/* Thresholds come from the autopilot, not from round numbers: four clean bot runs
+   landed at 3,984 / 4,851 / 5,350 / 6,940, and the spread is the timer, not the play.
+   The top title sits above the median and inside the best, so the ladder stays a chase
+   instead of a ceiling a decent run has already passed. */
+var RANKS = [
+  { at: 0,    name: "Matchstick", col: "warm"  },
+  { at: 400,  name: "Ember",      col: "hot"   },
+  { at: 1000, name: "Lantern",    col: "amber" },
+  { at: 2000, name: "Hearth",     col: "gold"  },
+  { at: 3400, name: "Beacon",     col: "flame" },
+  { at: 6000, name: "Sunkeeper",  col: "cream" }
+];
+function rankFor(v){ var r = RANKS[0]; for (var i = 0; i < RANKS.length; i++) if (v >= RANKS[i].at) r = RANKS[i]; return r; }
+function clock(sec){ var m = Math.floor(sec / 60), r = Math.round(sec % 60); return m + ":" + (r < 10 ? "0" : "") + r; }
+function dayOf(ms){ var d = new Date(ms); return d.getDate() + "." + (d.getMonth() + 1); }
+function rankHTML(v){ var r = rankFor(v); return '<i style="background:' + SKIN[r.col] + '"></i><span style="color:' + SKIN[r.col] + '">' + r.name + "</span>"; }
 
 function pickPrimed(){
   var n = S.lamps.length;
@@ -370,7 +442,7 @@ function windowFor(){ return Math.max(0.205, 0.52 - S.ring*0.020); }
 
 function reset(){
   S.angle = -Math.PI/2; S.dir = 1; S.speed = 1.55;
-  S.ring = 1; S.combo = 0; S.bestCombo = 0; S.score = 0; S.litTotal = 0;
+  S.ring = 1; S.combo = 0; S.bestCombo = 0; S.score = 0; S.litTotal = 0; S.elapsed = 0;
   S.timeMax = 22; S.timeLeft = S.timeMax;
   S.warmthMax = 1; S.warmth = 1;
   S.shake = 0; S.flash = 0; S.stutter = 0; S.grace = 0; S.parts = []; S.trail = [];
@@ -470,13 +542,16 @@ function tap(){
 function onKey(e){
   if (e.code === "Space" || e.code === "Enter" || e.key === " "){
     e.preventDefault();
-    if (MODE === "menu") start();
-    else if (MODE === "over") start();
+    if (MODE === "menu" || MODE === "over" || MODE === "board") start();
     else if (MODE === "paused") resume();
     else tap();
   } else if (e.key === "m" || e.key === "M"){ toggleMute(); }
-  else if (e.key === "Escape" || e.key === "p" || e.key === "P"){
-    if (MODE === "play") pause(); else if (MODE === "paused") resume();
+  else if (e.key === "b" || e.key === "B"){
+    if (MODE === "board") hideBoard();
+    else if (MODE === "menu" || MODE === "over") showBoard(MODE);
+  } else if (e.key === "Escape" || e.key === "p" || e.key === "P"){
+    if (MODE === "board") hideBoard();
+    else if (MODE === "play") pause(); else if (MODE === "paused") resume();
   }
 }
 window.addEventListener("keydown", onKey, {passive:false});
@@ -488,30 +563,78 @@ var el = {
   finalScore:document.getElementById("finalScore"), finalRing:document.getElementById("finalRing"),
   finalLit:document.getElementById("finalLit"), finalBest:document.getElementById("finalBest"),
   bestNote:document.getElementById("bestNote"), brand:document.getElementById("brand"),
-  mute:document.getElementById("muteBtn")
+  mute:document.getElementById("muteBtn"),
+  board:document.getElementById("board"), boardRows:document.getElementById("boardRows"),
+  boardRank:document.getElementById("boardRank"), boardGap:document.getElementById("boardGap"),
+  boardRec:document.getElementById("boardRec"), overRank:document.getElementById("overRank"),
+  menuRank:document.getElementById("menuRank")
 };
 function show(node){ node.classList.remove("hide"); node.classList.add("show"); }
+function paintMenuRank(){ el.menuRank.innerHTML = S.best ? rankHTML(S.best) : ""; }
 function hide(node){ node.classList.add("hide"); node.classList.remove("show"); }
 function start(){
-  ac(); hide(el.menu); hide(el.over); hide(el.paused);
+  ac(); hide(el.menu); hide(el.over); hide(el.paused); hide(el.board);
   reset(); MODE = "play"; window.__autoIn = false; startPad();
 }
+var boardBack = "menu";
+function showBoard(from){
+  boardBack = from || "menu";
+  var best = SAVE.best || 0, r = rankFor(best);
+  var next = null;
+  for (var i = 0; i < RANKS.length; i++) if (RANKS[i].at > best) { next = RANKS[i]; break; }
+  el.boardRank.innerHTML = rankHTML(best);
+  el.boardGap.textContent = next ? (num(next.at - best) + " to " + next.name) : "highest rank on this device";
+  el.boardRows.innerHTML = SAVE.scores.map(function(x, i){
+    return "<tr><td>" + (i + 1) + '</td><td class="w">' + num(x.s) + "</td><td>" + (x.ring || "-") +
+           "</td><td>" + (x.lit || "-") + "</td><td>" + (x.combo || "-") + "</td><td>" +
+           (x.t ? clock(x.t) : "-") + "</td><td>" + (x.d ? dayOf(x.d) : "-") + "</td></tr>";
+  }).join("") || '<tr><td colspan="7">no runs yet</td></tr>';
+  el.boardRec.textContent = SAVE.scores.length > 1
+    ? "deepest ring " + (SAVE.deepest || 0) + " · most lamps " + (SAVE.mostLit || 0) + " · longest run " + clock(SAVE.longestRun || 0)
+    : "";
+  hide(el.menu); hide(el.over); hide(el.paused);
+  MODE = "board"; show(el.board);
+}
+function hideBoard(){
+  hide(el.board); paintMenuRank();
+  MODE = boardBack === "over" ? "over" : "menu";
+  if (boardBack === "over") show(el.over); else show(el.menu);
+}
+
 function pause(){ if (MODE!=="play") return; MODE = "paused"; show(el.paused); if (padNodes) padNodes.v.gain.value = 0.012; }
 function resume(){ if (MODE!=="paused") return; MODE = "play"; hide(el.paused); }
 function gameOver(){
   MODE = "over"; stopPad();
+  var before = rankFor(SAVE.best);
   var beat = S.score > S.best;
-  if (beat){ S.best = S.score; try{ localStorage.setItem("lamplight.best", String(S.best)); }catch(e){} }
+  var run = {
+    s: S.score, ring: S.ring, lit: S.litTotal, combo: S.bestCombo,
+    t: Math.round(S.elapsed || 0), d: Date.now()
+  };
+  S.best = SAVE.best = Math.max(SAVE.best, S.score);
+  SAVE.scores = SAVE.scores.concat([run]).sort(function(a,b){ return b.s - a.s; }).slice(0, 10);
+  SAVE.deepest = Math.max(SAVE.deepest || 0, S.ring);
+  SAVE.mostLit = Math.max(SAVE.mostLit || 0, S.litTotal);
+  SAVE.longestRun = Math.max(SAVE.longestRun || 0, run.t);
+  persist();
+  var r = rankFor(S.score);
+  S.promoted = S.score > 0 && r.at > before.at;
   el.finalScore.textContent = num(S.score);
   el.finalRing.textContent = S.ring;
   el.finalLit.textContent = S.litTotal;
   el.finalBest.textContent = num(S.best);
-  el.bestNote.classList.toggle("show", beat);
+  el.overRank.innerHTML = rankHTML(S.score);
+  el.bestNote.textContent = S.promoted ? "promoted to " + r.name : "a new personal best";
+  el.bestNote.classList.toggle("show", beat || S.promoted);
   show(el.over);
 }
 document.getElementById("startBtn").addEventListener("click", start);
 document.getElementById("againBtn").addEventListener("click", start);
 document.getElementById("resumeBtn").addEventListener("click", resume);
+document.getElementById("menuBoard").addEventListener("click", function(){ showBoard("menu"); });
+document.getElementById("overBoard").addEventListener("click", function(){ showBoard("over"); });
+document.getElementById("boardStart").addEventListener("click", start);
+document.getElementById("boardBack").addEventListener("click", hideBoard);
 function toggleMute(){
   muted = !muted;
   el.mute.textContent = muted ? "Sound off" : "Sound on";
@@ -748,6 +871,7 @@ function frame(now){
     if (S.grace > 0) S.grace = Math.max(0, S.grace - dt);
     if (S.stutter > 0){ S.stutter -= dt; }
     else { S.angle += S.dir * curSpeed() * dt; }
+    S.elapsed = (S.elapsed || 0) + dt;
     S.timeLeft -= dt * (1 + (S.lamps.length - 4) * 0.14);
     if (S.timeLeft <= 0){ S.timeLeft = 0; gameOver(); }
     var wrap = Math.abs(angDist(S.angle, lampAngle(S.primed)));
@@ -769,8 +893,9 @@ function frame(now){
   g.restore();
   drawHud();
   drawFx(dt);
-  requestAnimationFrame(frame);
+requestAnimationFrame(frame);
 }
+paintMenuRank();
 requestAnimationFrame(frame);
 
 /* ---------- autopilot for headless capture (harmless in play) ---------- */
@@ -791,7 +916,8 @@ window.__autoTick = function(){
 };
 
 /* ---------- expose for tests ---------- */
-window.__game = { start:start, tap:tap, state:function(){return S;}, mode:function(){return MODE;} };
+window.__game = { start:start, tap:tap, over:gameOver, state:function(){return S;}, mode:function(){return MODE;},
+  board:showBoard, save:function(){ return SAVE; }, rankFor:rankFor, RANKS:RANKS };
 })();
 </script>
 </body>

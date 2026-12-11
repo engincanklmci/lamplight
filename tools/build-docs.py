@@ -120,7 +120,7 @@ def plain(src, out, label_l, label_r, band=58):
 
 
 def main():
-    missing = [n for n in ('01-menu.png', '02-play.png', '03-deep.png', '04-over.png')
+    missing = [n for n in ('01-menu.png', '02-play.png', '03-deep.png', '04-over.png', '05-board.png')
                if not os.path.exists(os.path.join(SRC, n))]
     if missing:
         sys.exit('missing raw frames: %s — run tools/capture-docs.cjs first' % ', '.join(missing))
@@ -144,6 +144,8 @@ def main():
                       'UPSTATE INTERACTIVE', 'RING %s' % ring),
         lambda: plain(os.path.join(SRC, '04-over.png'), os.path.join(OUT, 'gameover.png'),
                       'UPSTATE INTERACTIVE', 'RUN ENDED'),
+        lambda: plain(os.path.join(SRC, '05-board.png'), os.path.join(OUT, 'board.png'),
+                      'UPSTATE INTERACTIVE', 'HALL OF FAME'),
     ]
     for job in jobs:
         print(*job())
