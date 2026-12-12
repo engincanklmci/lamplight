@@ -1,4 +1,4 @@
-/* Captures the four 1280x800 frames used by docs/*.png and tools/build-docs.py.
+/* Captures the five 1280x800 frames used by docs/*.png and tools/build-docs.py.
    The autopilot drives every play frame; nothing is painted in by hand. */
 const fs = require('fs');
 const path = require('path');
@@ -78,21 +78,25 @@ const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}
     await shot(name);
   }
 
-  for (let i = 0; i < 150; i++) {
-    if (await ev('window.__probe().mode') === 'over') break;
+  /* The eased build lives well past a minute, so this has to wait for the run to
+     actually end. A still-playing frame would be published as "game over". */
+  let ended = false;
+  for (let i = 0; i < 900; i++) {
+    if (await ev('window.__probe().mode') === 'over') { ended = true; break; }
     await sleep(200);
   }
+  if (!ended) throw new Error('04-over.png: the autopilot run never ended in 180 s');
   await sleep(700);
   await shot('04-over.png');
 
-  /* The hall of fame reads as empty without history, so the docs frame is seeded with
-     the run log a returning player would actually have accumulated. */
-  await ev('(function(){' +
-    'var sv = window.__game.save(), S = window.__game.state();' +
-    'sv.best = 0; sv.scores = []; sv.deepest = 0; sv.mostLit = 0; sv.longestRun = 0;' +
-    '[[5350,7,50,62,26],[3120,5,32,41,24],[1980,4,21,26,21],[1240,3,14,18,19],[640,2,8,11,15]].forEach(function(r){' +
-    'S.score=r[0]; S.ring=r[1]; S.litTotal=r[2]; S.bestCombo=r[3]; S.elapsed=r[4]; window.__game.over(); });' +
-    'window.__game.board("over"); return true; })()');
+  /* The board shows the one run this harness really played. Nothing is seeded: a docs
+     frame invented from a made-up history is the same lie as a mockup. */
+  const rows = await ev('(function(){ window.__game.board("over");' +
+    'return window.__game.save().scores.length; })()');
+  const top = await ev('window.__game.save().scores[0].s');
+  const over = await ev('window.__probe().score');
+  if (rows !== 1) throw new Error(`05-board.png: expected 1 recorded run, found ${rows}`);
+  if (top !== over) throw new Error(`05-board.png: board top ${top} != finished run ${over}`);
   await sleep(400);
   await shot('05-board.png');
 

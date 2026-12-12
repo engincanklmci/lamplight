@@ -1,7 +1,7 @@
 # LAMPLIGHT
 
 <div align="center">
-  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of ten lamps around a dark field, four of them lit in amber, a flare travelling the ring, the centre reading 3 633 warmth, combo x53, ring 6">
+  <img src="docs/preview.png" width="860" alt="LAMPLIGHT gameplay: a ring of eight lamps around a dark field, some of them lit in amber, a flare travelling the ring, the centre reading 1 679 warmth with x35 BLAZING and RING 5 on the right rail">
 </div>
 
 One button. A flare runs a ring of unlit lamps; you press while it is passing the lamp that is
@@ -257,7 +257,7 @@ the labels cannot drift away from the images.
 
 | The menu | First refunds | The ring went dark | Hall of fame |
 |---|---|---|---|
-| ![The LAMPLIGHT card: the rules in one paragraph, a LANTERN rank line, a LIGHT THE FIRST button, and the control line reading space or tap, M mute, ESC pause](docs/menu.png) | ![Early run: 636 warmth in the centre of the ring, x19 WARM beside it, RING 3 under that, and the drain bar across the bottom](docs/play.png) | ![Game over card: THE RING WENT DARK, 6 654 warmth, ring 8, 58 lamps, best 6 654, the BEACON rank line, PROMOTED TO BEACON, and AGAIN and RECORDS buttons](docs/gameover.png) | ![Hall of fame card: BEACON, 650 TO SUNKEEPER, five runs in a seven column table, the records line, and STORED IN THIS BROWSER ONLY · NOTHING IS UPLOADED](docs/board.png) |
+| ![The LAMPLIGHT card: the tagline ONE BUTTON · ZERO ASSETS, the rules in one paragraph, a LIGHT THE FIRST button, the control line reading space or tap, M mute, ESC pause, and the runtime credit line](docs/menu.png) | ![Early run: 409 warmth in the centre of the ring, x13 STEADY on the right rail under RING 3 · 0/6 LIT, and the warmth bar across the bottom](docs/play.png) | ![Game over card: THE RING WENT DARK, 14 501 warmth, ring 11, 92 lamps, best 14 501, the SUNKEEPER rank line, PROMOTED TO SUNKEEPER, and AGAIN and RECORDS buttons](docs/gameover.png) | ![Hall of fame card: SUNKEEPER as the highest rank on this device, one run in a seven column table at 14 501 warmth, ring 11, 92 lamps, streak 112, 1:25, and STORED IN THIS BROWSER ONLY · NOTHING IS UPLOADED](docs/board.png) |
 
 Every frame above is the game itself at 1280×800, captured headlessly — no mockups, no
 promotional renders.

@@ -40,12 +40,27 @@ This file starts at 2026-12-12 — the releases before it are in the git history
   is folded **inside** the `refundCeil` rather than stacked on top of it. `drawHud()` draws it as a
   dashed outline over the drain bar, so the debt is visible and walkable instead of compounding.
 
+### Fixed
+
+* `tools/capture-docs.cjs` published a fake hall of fame. The board frame was seeded with five
+  invented runs (`[[5350,7,50,62,26], …]` written straight into `window.__game.save()`) because an
+  empty table photographed badly, which made the README's "no mockups" line untrue and the screenshot
+  a lie about what the game records. The frame now shows the one run the harness actually played, and
+  the capture fails if the board's top row is not the run that just ended.
+* `04-over.png` was a play frame. The wait for `mode === "over"` was 150 x 200 ms and the eased run
+  outlives it, so the docs shipped a mid-run screenshot labelled "game over". The wait is 180 s and
+  an over state that never arrives is now an error instead of a silent fallback.
+
 ### Verified
 
 * `node tools/test-difficulty.cjs` — `FAILS: yok`, exit 0. `clean` over at ring 16, 162 lamps,
   x192 combo, 54 214 warmth, 85.6 s. `h1` over at ring 5 / 1 743 / 86.2 s, `h2` alive at the 90 s cap
   with ring 4 / 755, `h3` alive with ring 3 / 526. `early` over at ring 1 with 0 lamps and 0 warmth
   after 856 presses, in 15.8 s.
+* `node tools/capture-docs.cjs && python3 tools/build-docs.py` — five frames from the shipping file.
+  `04-over.png` now records `mode:"over"` at ring 11 / 14 501 warmth / 92 lamps, and `05-board.png`
+  renders that one run and nothing else. The README alt texts were rewritten from `docs/raw/state.json`
+  and checked against the images.
 * `node tools/test-lamplight.cjs` — `AG_ISTEKLERI: 1 harici: 0`, `HATALAR: yok`, `KONSOL: temiz`,
   exit 0; the autopiloted run reaches ring 6 / 2 235 warmth and the over card renders it.
 * `node tools/test-orientations.cjs` — seven viewports × five frames, `safe-area emulation: yes`,
