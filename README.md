@@ -19,7 +19,7 @@ open index.html
 ```
 
 That is the entire installation. The whole thing — geometry, particles, audio — is generated at
-runtime from 32 KB of JavaScript inside one 43 KB HTML file (13.9 KB gzipped).
+runtime from 41 KB of JavaScript inside one 52 KB HTML file (17.3 KB gzipped).
 
 ## Why it is built this way
 
@@ -43,40 +43,54 @@ the menu card, not a rewrite.
 
 ## The feel numbers
 
-Everything below was measured, not estimated. The game exposes `window.__probe()`,
-`window.__autoTick()` and `window.__game` so a headless Chrome session can play it and report state.
-The harness drives it with an autopilot whose aim is configurable through `window.__autoSkew`.
+Difficulty is measured by `tools/test-difficulty.cjs`, which boots this exact file in headless
+Chrome over CDP and plays it with five aim profiles. `clean` presses whenever the flare is inside
+45% of the window; `h1`/`h2`/`h3` are the same sloppy bot with descending aim quality (offset drawn
+from `[-spread, spread] * window`, spread from skill .72/.50/.28); `early` presses only once the
+lamp is behind it. Latest run on the shipped file, 90 s cap, **`FAILS: yok`, exit 0**:
 
-| Autopilot | Polling | Result |
+| Autopilot | Aim | Result |
 |---|---|---|
-| Skilled (fires at 45% of the window) | Node loop, ~16 ms + eval overhead | ring 7, 4 631–5 187 warmth, 45 lamps, combo x57, ~12 s left |
-| Skilled, same aim | `requestAnimationFrame` in the page (60 Hz) | ring 8, 6 853–7 028 warmth, 58–59 lamps, combo x72, timer reaches 0 |
-| Early presser (fires past the window) | Node loop | ring 1, 0 lamps lit, score 0, out before 21 s |
+| `clean` | never misses | **over** at ring 16, 162 lamps, combo x192, 53 923 warmth, 85.6 s |
+| `h1` | cautious newcomer | **over** at ring 5, 22 lamps, 1 743 warmth, 86.2 s |
+| `h2` | roughly on tempo | alive at the cap: ring 4, 16 lamps, 755 warmth, 19.3 s left at 58.9 s |
+| `h3` | barely aiming | alive at the cap: ring 3, 12 lamps, 526 warmth, 18.4 s left at 60 s |
+| `early` | fires past the window | **over** at ring 1, 0 lamps, 0 warmth after 856 presses, out in 15.8 s |
 
-The two skilled rows are the same bot, only asked at a different rate. A page-frame bot presses
-within one frame of the window opening and gets ~40% further; both runs still **end**, and the 60 Hz
-one ends with the timer at exactly zero. That is the ceiling: perfect machine timing cannot make the
-run infinite, it can only push the death from ring 7 to ring 8.
+Two properties are asserted, not described. A newcomer climbs: every human profile lights its first
+lamp inside 25 s, clears stage 1 inside 60 s, and is never dead before a minute. And the ladder still
+ends: `clean` must reach ring 3 **and** must die — perfect machine timing buys depth, not immortality.
+Before the easing pass the second property was the only one holding; a run of the same bot reached
+ring 26 and was still alive at the 150 s cap.
 
-Five Node-polled skilled runs landed between 4 631 and 5 187, so the range is quoted instead of one
-"official" number — the harness is a real-time loop, not a deterministic replay. The bad run scores
-exactly zero, so the game cannot be won by mashing.
+The masher row is the reason the game is not a slot machine: 856 presses score exactly zero, because
+a press outside the window buys nothing but drain.
 
 ### Time economy
 
-The refund per lamp is derived from the gap between lamps rather than being a constant:
+The refund is derived from what the clock actually took since the last lamp, and it is capped below
+break-even:
 
 ```js
 function timeGain(){
-  var gap = (Math.PI * 2 / S.lamps.length) / curSpeed();
-  return Math.min(TIME_PER_LAMP, gap * 1.32);
+  var gap  = (Math.PI * 2 / S.lamps.length) / curSpeed();
+  var owed = Math.max(gap, S.sinceGain);          // real elapsed time, not one ideal spacing
+  var cost = owed * drainRate();                  // what the meter paid for that time
+  return Math.min(owed * TUNE.refundK + carryCap(), cost * TUNE.refundCeil);
 }
 ```
 
-A constant refund silently breaks at high rings — the lamps get closer together while the reward
-stays the same, so the run becomes infinite. Deriving it from the gap keeps the trade-off identical
-at ring 1 and ring 9, and the drain scales with the number of lamps on the ring instead of the ring
-index.
+`refundCeil` is 0.74: a lamp never hands back more than 74% of the warmth the clock spent to reach
+it, so any pace at all walks the meter down. That is also why the refund has to be measured in
+elapsed drain rather than in one ideal gap — at speed 4.4 rad/s the real gap between hits is shorter
+than the spacing, and a gap-derived reward over-refunds exactly the players who got good.
+
+Three other numbers keep the late game from opening back up. `TIME_MAX_CEIL` (32 s) stops the pool
+from growing with every ring, because a wider tank that drains proportionally is not a reward, it is
+a postponement. `ringGift(ring)` decays past ring 8 (`RING_GIFT_LAP`, decay 0.9/lap) so lap bonuses
+stop arriving at a flat +3 s. And the carry bank — one token per five clean hits, 0.55 s each — sits
+*inside* the ceiling instead of stacked on top of it, so repairing a broken streak can buy a fuller
+refund but cannot buy an infinite one.
 
 ### Targeting
 
@@ -192,6 +206,7 @@ SKEW=1.4 node tools/test-lamplight.cjs  # the early-presser profile
 node tools/capture-docs.cjs             # the five 1280x800 frames into docs/raw/
 python3 tools/build-docs.py             # docs/*.png, captions read from docs/raw/state.json
 node tools/shots-viewports.cjs          # five viewports: menu, play, tier, over and board
+node tools/test-orientations.cjs        # seven viewports + injected notches, pixel evidence
 ```
 
 The harness launches headless Chrome over CDP, loads the file, plays it with the autopilot, and
@@ -212,6 +227,25 @@ be zero — the table used to be sized against `90vw`, which is the viewport and
 pushed the date column off by 30 px on every device), one and two-run histories both render the right
 row count, the gap line reads `1 149 to Sunkeeper` rather than a made-up number, and Back returns to
 the card the player came from. Latest run: `HATALAR: yok`.
+
+`test-orientations.cjs` is the orientation and safe-area gate, and it covers two viewports the
+layout gate never touched: 640×360 and 768×1024. Seven viewports (390×844, 844×390, 360×640,
+640×360, 768×1024, 1024×768, 1440×900) each get a real notch: `Emulation.setSafeAreaInsetsOverride`
+puts 47 px on an iPhone's sides and 21 px under its home bar, 24 px around a small Android, and the
+run fails with `SAFE-AREA-CSS` if `env()` does not resolve to what was injected. Every `fillText`
+the game issues is wrapped and pushed through the live transform matrix, so each label is a CSS-px
+box rather than a guess, and the gate asserts no label crosses the canvas edge or the inset band,
+no canvas font drops under 9 CSS px, no DOM text does either, `scrollWidth == clientWidth`, the
+ring stays centred, and the drawn field covers the short edge instead of hiding in a corner. Each
+frame is also decoded from the PNG in Node — no image library — and reported as an ink bounding box
+in CSS px plus a 2 px edge-band ink count, so a clipped label shows up in pixels and not only in
+geometry. Screenshots land in `shots/orientations/`. Latest run: `HATALAR: yok`, exit 0.
+
+The canvas HUD cannot carry `env(safe-area-inset-*)` in a coordinate, so `resize()` reads the four
+insets back from a throwaway probe element into `SAFE` and `drawHud()` floors its bottom clamps with
+it. That is what keeps `THE WARMTH RUNS OUT` above a home bar on a phone held sideways; before it, the
+caption sat at y 367.6–374.1 against a safe limit of 369 on 844×390 and 338.9–345.4 against 336 on
+640×360.
 
 `capture-docs.cjs` drives the autopilot from the page's own `requestAnimationFrame` loop instead of
 polling it from Node. That matters: a screenshot taken between polls stalls the bot, and the README

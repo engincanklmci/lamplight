@@ -34,7 +34,7 @@
     font-size:clamp(34px,7.2vw,58px); letter-spacing:.20em; font-weight:400; color:var(--amber);
     text-transform:uppercase; line-height:1.05;
   }
-  h1 span{display:block;font-size:.30em;letter-spacing:.44em;color:var(--dim);margin-top:14px;text-transform:uppercase}
+  h1 span{display:block;font-size:max(.30em,10px);letter-spacing:.44em;color:var(--dim);margin-top:14px;text-transform:uppercase}
   .rule{height:1px;background:linear-gradient(90deg,transparent,rgba(232,176,75,.55),transparent);margin:22px auto}
   p.how{font-size:clamp(14px,2.6vw,17px);line-height:1.72;color:var(--cream);opacity:.9}
   p.how b{color:var(--amber);font-weight:400}
@@ -86,14 +86,22 @@
   @media (orientation:landscape) and (max-height:560px){
     .card{width:min(760px,94vw);padding:clamp(14px,3.2vh,26px) clamp(22px,4vw,44px);max-height:94vh}
     h1{font-size:clamp(24px,8.4vh,44px);letter-spacing:.18em}
-    h1 span{font-size:.32em;letter-spacing:.40em;margin-top:8px}
+    h1 span{font-size:max(.32em,10px);letter-spacing:.40em;margin-top:8px}
     p.how{font-size:clamp(12px,3.1vh,15px);line-height:1.6}
-    .rule{margin:12px auto}
-    .cta{margin-top:14px;padding:10px 26px}
-    .keys{margin-top:10px}
-    .cred{margin-top:14px;font-size:10.5px;line-height:1.7}
+    /* A sideways phone has ~360-390px of height and a home bar eats the last 21-24 of them.
+       The card is capped at 94vh, so the only way the credit line stays above the bar is to
+       spend the vertical rhythm: every margin here is measured against that budget. */
+    .rule{margin:8px auto}
+    .cta{margin-top:10px;padding:10px 26px}
+    .keys{margin-top:8px}
+    .rankline{margin-top:10px}
+    .acts{margin-top:12px;gap:10px}
+    .cred{margin-top:10px;font-size:10.5px;line-height:1.6}
     #over .big{font-size:clamp(34px,12vh,64px)}
-    #over .row{margin-top:14px;gap:clamp(16px,5vw,38px)}
+    #over .row{margin-top:10px;gap:clamp(16px,5vw,38px)}
+    #board .tbl{margin-top:12px}
+    #board .rec{margin-top:10px}
+    #board .local{margin-top:8px}
   }
   @media (orientation:portrait) and (max-width:430px){
     .card{width:min(560px,93vw);padding:26px 22px}
@@ -183,9 +191,60 @@ var SKIN = {
 };
 var RING_MAX_LAMPS = 13;
 
+/* ---------- difficulty knobs ----------
+   Every number a first-time player meets lives here, and the shape matters more than
+   the values: pressure is supposed to arrive through *density* — more lamps on the ring,
+   less slack per lamp — never by shrinking the reaction window under human timing.
+   The last pass over this catalogue said the games were too hard to start with; these
+   are the levers that made that true, and what each one now does. */
+var TUNE = {
+  timeMax: 32,        // warmth you start with (was 22)
+  drainPerLamp: .10,  // how much density costs per lamp past the first four (was .14)
+  drainFloor: .55,    // warm-up drain multiplier for the first seconds of a run
+  warmup: 45,         // ...and how long it lasts (seconds): the whole opening invitation
+  windowBase: .58,    // hit window at ring 1, in radians
+  windowRing: .020,   // window lost per ring (was .026)
+  windowFloor: .44,   // the window never goes below this, so late rings stay pressable
+  missPenalty: .35,   // warmth a bad press costs (was .55)
+  missStutter: .24,   // how long the flare stands still after a miss (was .30)
+  refundK: 1.58,      // gap -> refund multiplier inside timeGain() (was 1.32)
+  refundCeil: .74,    // a lamp never pays back more than 74% of what the clock took for it
+  drainCeil: 2.10     // hard cap on the drain multiplier, so density cannot run away
+};
+var TIME_RING_BONUS = 3.0, RING_LAPS = 4;
+/* The pool grows a little every ring, but only up to here. Without the cap a long clean run
+   keeps widening the tank it drains, and the ceiling the refund creates gets postponed forever. */
+var TIME_MAX_CEIL = 32;
+/* A ring is worth less warmth back the later it comes. Past the first eight rings a lap is only
+   thirteen lamps at top speed — barely a second of play — so a flat bonus there pays out faster
+   than the clock can ever take, and the run stops being a climb and becomes a treadmill. */
+var RING_GIFT_LAP = RING_LAPS * 2, RING_GIFT_DECAY = .9;
+function ringGift(ring){
+  return TIME_RING_BONUS / (1 + Math.max(0, ring - RING_GIFT_LAP) * RING_GIFT_DECAY);
+}
+var SPEED_BASE = 1.45, SPEED_RING = .22, SPEED_COMBO = .030, SPEED_MAX = 4.40;
+var WARMUP_DRAIN = .70, GRACE_AFTER_HIT = .12, GRACE_AFTER_RING = .45, RING_TIME_MAX = 1.2;
+/* The comeback bank. Each miss deposits one token; each clean lamp redeems one. A redeemed
+   token comes back as extra warmth on the *next* lamp rather than as an instant refill, so
+   repairing the damage is play you have to keep doing. */
+var CARRY_STEP = .10, CARRY_GAIN = .55, CARRY_MAX_TOKENS = 5;
+
 /* ---------- canvas ---------- */
 var cv = document.getElementById("stage"), g = cv.getContext("2d");
-var W=0,H=0,DPR=1,CX=0,CY=0,R=0,LAND=false;
+var W=0,H=0,DPR=1,CX=0,CY=0,R=0,LAND=false,SAFE={t:0,r:0,b:0,l:0};
+/* A canvas coordinate cannot carry env(safe-area-inset-*), so the insets are read back from
+   a throwaway element on every resize. A home bar eats the bottom 21-48 CSS px of a phone on
+   its side, which is exactly where the drain bar and its caption land. */
+var safeProbe = document.createElement("div");
+safeProbe.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;pointer-events:none;"
+  + "padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);"
+  + "padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);";
+document.body.appendChild(safeProbe);
+function readSafe(){
+  var c = window.getComputedStyle(safeProbe);
+  SAFE.t = parseFloat(c.paddingTop)||0; SAFE.r = parseFloat(c.paddingRight)||0;
+  SAFE.b = parseFloat(c.paddingBottom)||0; SAFE.l = parseFloat(c.paddingLeft)||0;
+}
 function resize(){
   DPR = Math.min(window.devicePixelRatio||1, 2);
   W = window.innerWidth; H = window.innerHeight;
@@ -196,6 +255,7 @@ function resize(){
   LAND = W >= H * 1.12;
   R = Math.min(W,H) * (LAND ? 0.38 : 0.36);
   if (R > Math.min(W,H) * 0.42) R = Math.min(W,H) * 0.42;
+  readSafe();
 }
 window.addEventListener("resize", resize); resize();
 
@@ -387,7 +447,7 @@ var S = {
   lamps: [], primed: 0, ring: 1, combo: 0, bestCombo: 0,
   score: 0, litTotal: 0, warmth: 1, warmthMax: 1, timeLeft: 0, timeMax: 0,
   shake: 0, flash: 0, flashCol: SKIN.amber, trail: [], parts: [], stutter: 0, grace: 0,
-  best: 0, t: 0, tier: 0, tierPulse: 0, tierHold: 0
+  best: 0, t: 0, tier: 0, tierPulse: 0, tierHold: 0, carry: 0, sinceGain: 0
 };
 /* One key, one shape. The first build stored a bare "lamplight.best" string, so that
    number is read back once and carried forward rather than silently abandoned. */
@@ -437,22 +497,52 @@ function buildRing(n){
   for (var i=0;i<n;i++) S.lamps.push({ on:false, pop:0, wob:Math.random()*6.28 });
   S.primed = pickPrimed();
 }
-function ringSize(){ return Math.min(4 + S.ring, RING_MAX_LAMPS); }
-function windowFor(){ return Math.max(0.205, 0.52 - S.ring*0.020); }
+function ringSize(){ return Math.min(3 + S.ring, RING_MAX_LAMPS); }
 
 function reset(){
-  S.angle = -Math.PI/2; S.dir = 1; S.speed = 1.55;
-  S.ring = 1; S.combo = 0; S.bestCombo = 0; S.score = 0; S.litTotal = 0; S.elapsed = 0;
-  S.timeMax = 22; S.timeLeft = S.timeMax;
+  S.angle = -Math.PI/2; S.dir = 1; S.speed = SPEED_BASE;
+  S.ring = 1; S.combo = 0; S.bestCombo = 0; S.score = 0; S.litTotal = 0; S.elapsed = 0; S.sinceGain = 0;
+  S.timeMax = TUNE.timeMax; S.timeLeft = S.timeMax;
   S.warmthMax = 1; S.warmth = 1;
-  S.shake = 0; S.flash = 0; S.stutter = 0; S.grace = 0; S.parts = []; S.trail = [];
-  S.tier = 0; S.tierPulse = 0; S.tierHold = 0;
+  S.shake = 0; S.flash = 0; S.stutter = 0; S.grace = GRACE_AFTER_RING; S.parts = []; S.trail = [];
+  S.tier = 0; S.tierPulse = 0; S.tierHold = 0; S.carry = 0;
   buildRing(ringSize());
 }
 
-/* ---------- feel knobs ---------- */
-var SPEED_BASE = 1.55, SPEED_RING = 0.26, SPEED_COMBO = 0.040, SPEED_MAX = 4.40;
-var TIME_PER_LAMP = 1.15, TIME_RING_BONUS = 2.2, RING_LAPS = 4;
+/* ---------- feel knobs ----------
+   The constants themselves are in the TUNE block above; these are the derived curves. */
+function windowFor(){ return Math.max(TUNE.windowFloor, TUNE.windowBase - (S.ring - 1) * TUNE.windowRing); }
+/* Drain answers "how crowded is the ring", never "how long has this run lasted". That is
+   what keeps a late stage busy without ever making it unpressable. The warm-up ramps out
+   across its span instead of expiring in one frame, so nothing jumps at second 30. */
+function drainRate(){
+  var base = 1 + (S.lamps.length - 4) * TUNE.drainPerLamp;
+  if (S.elapsed < TUNE.warmup) {
+    var k = S.elapsed / TUNE.warmup;
+    return clampDrain(base * (WARMUP_DRAIN + (1 - WARMUP_DRAIN) * k));
+  }
+  return clampDrain(base);
+}
+function clampDrain(v){ return Math.max(TUNE.drainFloor, Math.min(TUNE.drainCeil, v)); }
+/* Comeback path: a miss banks into `carry`, and each clean lamp redeems one token of it as
+   extra warmth. One mistake therefore costs something the player can see and pay back,
+   instead of being a debt that compounds until the run is already over. */
+function carryCap(){ return carryBank() * CARRY_STEP * CARRY_GAIN; }
+function carryBank(){ return Math.min(CARRY_MAX_TOKENS, S.carry); }
+/* The refund pays for the warmth the clock has actually taken since the last hit, not for one
+   lamp's spacing. A player who can only catch every fourth lamp still gets most of what those four
+   cost, so a slow start is a slow climb rather than a death sentence; a player catching every lamp
+   gets exactly one spacing's worth, the same trade as before. `refundCeil` under 1 is what keeps
+   the ceiling: no matter the pace, the clock takes more than the ring gives back. The carry bank
+   sits inside that ceiling rather than on top of it, so repairing a streak can buy a fuller refund
+   but can never buy an infinite run. */
+function timeGain(){
+  var sp = curSpeed();
+  var gap = (Math.PI*2/S.lamps.length) / sp;
+  var owed = Math.max(gap, S.sinceGain);
+  var cost = owed * drainRate();
+  return Math.min(owed * TUNE.refundK + carryCap(), cost * TUNE.refundCeil);
+}
 /* Flawless-streak milestones. Each one is a rung of tension, not a badge: the
    screen warms, the flare leaves a longer trail, and the audio adds a layer. */
 var TIERS = [
@@ -466,10 +556,6 @@ function tierFor(combo){
   var t = 0;
   for (var i = 0; i < TIERS.length; i++) if (combo >= TIERS[i].at) t = i + 1;
   return t;
-}
-function timeGain(){
-  var gap = (Math.PI*2/S.lamps.length) / curSpeed();
-  return Math.min(TIME_PER_LAMP, gap * 1.32);
 }
 
 function curSpeed(){
@@ -502,12 +588,15 @@ function tap(){
   var win = windowFor();
   var lx = CX + Math.cos(lampAngle(S.primed))*R, ly = CY + Math.sin(lampAngle(S.primed))*R;
   if (d <= win){
-    L.on = true; L.pop = 1; S.litTotal++; S.grace = 0.12;
+    L.on = true; L.pop = 1; S.litTotal++; S.grace = GRACE_AFTER_HIT;
     S.combo++; if (S.combo > S.bestCombo) S.bestCombo = S.combo;
-    S.score += Math.round(10 * (1 + S.combo*0.18) * (d < win*0.32 ? 2 : 1));
-    S.timeLeft = Math.min(S.timeMax, S.timeLeft + timeGain());
+    /* The bank only pays back while the streak is alive, so repairing is earned play. */
+    if (S.carry > 0) S.carry = Math.max(0, S.carry - 1);
+    var centre = d < win * 0.32;
+    S.score += Math.round(10 * (1 + S.combo*0.18) * (centre ? 2 : 1));
+    S.timeLeft = Math.min(S.timeMax, S.timeLeft + timeGain()); S.sinceGain = 0;
     S.flash = 0.35; S.flashCol = SKIN.amber;
-    burst(lx, ly, SKIN.amber, 16, 2.4);
+    burst(lx, ly, SKIN.amber, centre ? 20 : 16, 2.4);
     pluck(S.combo % SCALE.length, S.combo > 3);
     var nt = tierFor(S.combo);
     if (nt > S.tier){
@@ -521,7 +610,12 @@ function tap(){
     if (done){
       S.ring++; S.combo += 2;
       S.score += 60 + S.ring*20;
-      S.timeMax += 1.5; S.timeLeft = Math.min(S.timeMax, S.timeLeft + TIME_RING_BONUS);
+      S.timeMax = Math.min(TIME_MAX_CEIL, S.timeMax + RING_TIME_MAX);
+      /* The ring bonus is proportional, not flat: an almost-full tank barely tops up, an empty
+         one gets the whole gift. A flat bonus at the pace late rings arrive would out-refund the
+         drain and make a clean run unkillable. */
+      S.timeLeft = Math.min(S.timeMax, S.timeLeft + ringGift(S.ring) * (1 - S.timeLeft / S.timeMax));
+      S.grace = GRACE_AFTER_RING;   // the new ring is bigger: nobody should be punished for looking at it
       S.flash = 0.6; S.flashCol = SKIN.warm; S.shake = 7;
       burst(CX, CY, SKIN.warm, 46, 4.2);
       ring_chime();
@@ -531,9 +625,10 @@ function tap(){
       S.primed = pickPrimed();
     }
   } else {
-    S.combo = 0; S.stutter = 0.30;
+    S.combo = 0; S.stutter = TUNE.missStutter;
     S.tier = 0; S.tierHold = 0;
-    S.timeLeft = Math.max(0, S.timeLeft - 0.55);
+    S.carry = Math.min(CARRY_MAX_TOKENS, S.carry + 1);
+    S.timeLeft = Math.max(0, S.timeLeft - TUNE.missPenalty);
     S.flash = 0.22; S.flashCol = SKIN.red; S.shake = 3.4;
     clatter();
     burst(lx, ly, SKIN.red, 7, 1.2);
@@ -755,6 +850,10 @@ function rrect(x, y, w, h, r){
 function drawHud(){
   if (MODE !== "play" && MODE !== "paused") return;
   var U = Math.min(W, H), pad = Math.max(16, U * 0.045);
+  /* Same budget the CSS chrome already pays: nothing the player has to read may land
+     under a notch or a home bar. padB is a floor, not an addition, so a tall phone where
+     the clamps never bite keeps its layout pixel-for-pixel. */
+  var padR = pad + SAFE.r, padT = pad + SAFE.t, padB = Math.max(pad, SAFE.b + 6);
   var tier = S.tier, tc = tier ? SKIN[TIERS[tier-1].col] : SKIN.amber;
   var lit = S.lamps.filter(function(l){return l.on;}).length;
   var frac = Math.max(0, S.timeLeft / S.timeMax);
@@ -775,7 +874,7 @@ function drawHud(){
      ring centre is left to the combo. Landscape has no such band: the score
      stays inside the ring and the stats go to the right. */
   var scoreY = LAND ? CY - R * 0.14
-                    : Math.max(pad + scoreF * 0.62, CY - R * 1.62);
+                    : Math.max(padT + scoreF * 0.62, CY - R * 1.62);
   g.fillStyle = SKIN.warm;
   g.font = "400 " + scoreF + "px Georgia, serif";
   g.fillText(num(S.score), CX, scoreY);
@@ -783,7 +882,7 @@ function drawHud(){
   g.fillStyle = "rgba(229,225,216,0.46)";
   g.fillText("WARMTH", CX, scoreY + scoreF * 0.58);
 
-  var comboX = LAND ? Math.min(W - pad, CX + R * 1.55) : CX;
+  var comboX = LAND ? Math.min(W - padR, CX + R * 1.55) : CX;
   var comboY = LAND ? CY - R * 0.34 : CY + R * 0.10;
   var tierY = comboY + comboF * 0.95;
   if (S.combo > 1){
@@ -803,11 +902,11 @@ function drawHud(){
   if (LAND){
     /* Leading is measured off the combo size, not a fixed multiple of it, so the
        tier name and the ring line never share a pixel row at any viewport. */
-    metaY = Math.min(H - pad - 46, tierY + (tier ? Math.max(22, comboF * 0.78) : comboF * 0.55));
-    barY  = Math.min(H - pad - 14, CY + R * 1.30);
+    metaY = Math.min(H - padB - 46, tierY + (tier ? Math.max(22, comboF * 0.78) : comboF * 0.55));
+    barY  = Math.min(H - padB - 14, CY + R * 1.30);
   } else {
-    metaY = Math.min(H - pad - 52, CY + R * 1.24);
-    barY  = Math.min(H - pad - 26, metaY + 30);
+    metaY = Math.min(H - padB - 52, CY + R * 1.24);
+    barY  = Math.min(H - padB - 26, metaY + 30);
   }
   g.font = "400 " + labF + "px Georgia, serif";
   g.fillStyle = "rgba(229,225,216,0.42)";
@@ -833,10 +932,22 @@ function drawHud(){
     g.lineWidth = 1;
     rrect(bx - 3, barY - 3, bw + 6, bh + 6, bh / 2 + 3); g.stroke();
   }
+  /* The comeback bank, drawn on the bar it is about to refill: a miss costs warmth you
+     can see sitting there, and clean play walks the fill back over it. */
+  var carry = carryCap();
+  if (carry > 0){
+    var cw = Math.max(bh, bw * Math.min(1, frac + carry));
+    g.save();
+    g.setLineDash([3, 4]);
+    g.strokeStyle = "rgba(226,87,76," + (0.35 + 0.25 * Math.min(1, S.carry / 3)).toFixed(2) + ")";
+    g.lineWidth = 1.5;
+    rrect(bx, barY, cw, bh, bh / 2); g.stroke();
+    g.restore();
+  }
   g.font = "400 " + fs(U * 0.019, 9, 13) + "px Georgia, serif";
   g.fillStyle = danger ? "rgba(226,87,76," + (0.6 + pulse * 0.4).toFixed(2) + ")" : "rgba(229,225,216,0.38)";
   g.fillText(danger ? "THE WARMTH IS GOING" : "THE WARMTH RUNS OUT", CX,
-             Math.min(H - 8, barY + bh + fs(U * 0.024, 9, 15)));
+             Math.min(H - 8 - SAFE.b, barY + bh + fs(U * 0.024, 9, 15)));
   g.restore();
 }
 
@@ -876,7 +987,7 @@ function frame(now){
     if (S.stutter > 0){ S.stutter -= dt; }
     else { S.angle += S.dir * curSpeed() * dt; }
     S.elapsed = (S.elapsed || 0) + dt;
-    S.timeLeft -= dt * (1 + (S.lamps.length - 4) * 0.14);
+    S.timeLeft -= dt * drainRate(); S.sinceGain += dt;
     if (S.timeLeft <= 0){ S.timeLeft = 0; gameOver(); }
     var wrap = Math.abs(angDist(S.angle, lampAngle(S.primed)));
     if (wrap > 0.9 && !S.lamps[S.primed].on && S.trail.length > 2){
@@ -905,7 +1016,8 @@ requestAnimationFrame(frame);
 /* ---------- autopilot for headless capture (harmless in play) ---------- */
 window.__probe = function(){
   return { mode:MODE, ring:S.ring, score:S.score, lit:S.litTotal, combo:S.combo,
-           lamps:S.lamps.length, timeLeft:round2(S.timeLeft), speed:round2(curSpeed()), win:round2(windowFor()) };
+           lamps:S.lamps.length, timeLeft:round2(S.timeLeft), speed:round2(curSpeed()),
+           win:round2(windowFor()), drain:round2(drainRate()), carry:round2(carryCap()) };
 };
 window.__auto = true;
 window.__autoIn = false;
@@ -921,7 +1033,16 @@ window.__autoTick = function(){
 
 /* ---------- expose for tests ---------- */
 window.__game = { start:start, tap:tap, over:gameOver, state:function(){return S;}, mode:function(){return MODE;},
-  board:showBoard, save:function(){ return SAVE; }, rankFor:rankFor, RANKS:RANKS };
+  board:showBoard, save:function(){ return SAVE; }, rankFor:rankFor, RANKS:RANKS,
+  /* The difficulty contract the README quotes. Exposed so a harness can assert the copy
+     against the build instead of trusting a comment that drifted. */
+  tune:function(){ return Object.assign({ ringBonus:TIME_RING_BONUS,
+    ringTimeMax:RING_TIME_MAX, speedBase:SPEED_BASE, speedRing:SPEED_RING, speedCombo:SPEED_COMBO,
+    speedMax:SPEED_MAX, windowFloor:TUNE.windowFloor, timeFloor:TUNE.drainFloor,
+    warmupSeconds:TUNE.warmup, missPenalty:TUNE.missPenalty, missStutter:TUNE.missStutter,
+    refundK:TUNE.refundK, graceAfterHit:GRACE_AFTER_HIT, graceAfterRing:GRACE_AFTER_RING,
+    carryStep:CARRY_STEP, carryGain:CARRY_GAIN, carryTokens:CARRY_MAX_TOKENS, maxLamps:RING_MAX_LAMPS,
+    timeMaxCeil:TIME_MAX_CEIL, ringGiftLap:RING_GIFT_LAP, ringGiftDecay:RING_GIFT_DECAY }, TUNE) } };
 })();
 </script>
 </body>
