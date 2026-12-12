@@ -48,8 +48,17 @@ This file starts at 2026-12-12 — the releases before it are in the git history
   after 856 presses, in 15.8 s.
 * `node tools/test-lamplight.cjs` — `AG_ISTEKLERI: 1 harici: 0`, `HATALAR: yok`, `KONSOL: temiz`,
   exit 0; the autopiloted run reaches ring 6 / 2 235 warmth and the over card renders it.
-* Against `HEAD` (44,267 bytes / 928 lines) the two passes together put the file at **52,443 bytes /
-  1,049 lines**, gzip 14,422 → 17,699 bytes; the easing pass alone is the ~6.5 KB on top of the
+* `node tools/test-orientations.cjs` — seven viewports × five frames, `safe-area emulation: yes`,
+  `HATALAR: yok`, exit 0 (this is the run that caught the rail overflow above; it failed first).
+* `node tools/shots-viewports.cjs` — the five-viewport layout gate, `HATALAR: yok`, exit 0, and the
+  board gap line still renders `1 149 to Sunkeeper` off a real stored run rather than a string.
+* the landscape right rail could hang off the canvas. `comboX` was clamped to `W - padR` at its
+  *centre*, which ignores that centred text extends half its width past that centre: at 1024x768 the
+  ring line measured x 893.1–1036.3 against a 1024 px canvas (`CLIPPED` + `UNDER-INSET` in
+  `test-orientations.cjs`). The rail now measures its widest label at its own font and clamps against
+  that, so the ring line, the combo and the tier name all stay inside the canvas at every viewport.
+* Against `HEAD` (44,267 bytes / 928 lines) the two passes together put the file at **53,019 bytes /
+  1,061 lines**, gzip 14,422 → 17,903 bytes; the easing pass alone is the ~7 KB on top of the
   orientation pass's 45,947. The README quotes the new numbers.
 
 ## Unreleased — 2026-12-12 — the orientation pass

@@ -882,7 +882,19 @@ function drawHud(){
   g.fillStyle = "rgba(229,225,216,0.46)";
   g.fillText("WARMTH", CX, scoreY + scoreF * 0.58);
 
-  var comboX = LAND ? Math.min(W - padR, CX + R * 1.55) : CX;
+  /* The rail is centred, so half of its widest label always sits right of that centre —
+     at 1024x768 the ring line alone is 143 px wide and hung 12 px off the canvas. The clamp
+     has to know the measure, not just the padding. */
+  var railHW = 0;
+  if (LAND){
+    var f0 = g.font;
+    g.font = "400 " + labF + "px Georgia, serif";
+    railHW = g.measureText(meta).width / 2;
+    g.font = "400 " + comboF + "px Georgia, serif";
+    railHW = Math.max(railHW, g.measureText("x" + Math.max(S.combo, 999)).width / 2);
+    g.font = f0;
+  }
+  var comboX = LAND ? Math.max(CX + railHW, Math.min(CX + R * 1.55, W - padR - railHW)) : CX;
   var comboY = LAND ? CY - R * 0.34 : CY + R * 0.10;
   var tierY = comboY + comboF * 0.95;
   if (S.combo > 1){

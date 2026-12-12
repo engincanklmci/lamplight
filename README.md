@@ -19,7 +19,7 @@ open index.html
 ```
 
 That is the entire installation. The whole thing — geometry, particles, audio — is generated at
-runtime from 41 KB of JavaScript inside one 52 KB HTML file (17.3 KB gzipped).
+runtime from 41 KB of JavaScript inside one 52 KB HTML file (17.5 KB gzipped).
 
 ## Why it is built this way
 
