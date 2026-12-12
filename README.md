@@ -51,7 +51,7 @@ lamp is behind it. Latest run on the shipped file, 90 s cap, **`FAILS: yok`, exi
 
 | Autopilot | Aim | Result |
 |---|---|---|
-| `clean` | never misses | **over** at ring 16, 162 lamps, combo x192, 53 923 warmth, 85.6 s |
+| `clean` | never misses | **over** at ring 16, 162 lamps, combo x192, 54 214 warmth, 85.6 s |
 | `h1` | cautious newcomer | **over** at ring 5, 22 lamps, 1 743 warmth, 86.2 s |
 | `h2` | roughly on tempo | alive at the cap: ring 4, 16 lamps, 755 warmth, 19.3 s left at 58.9 s |
 | `h3` | barely aiming | alive at the cap: ring 3, 12 lamps, 526 warmth, 18.4 s left at 60 s |

@@ -43,7 +43,7 @@ This file starts at 2026-12-12 — the releases before it are in the git history
 ### Verified
 
 * `node tools/test-difficulty.cjs` — `FAILS: yok`, exit 0. `clean` over at ring 16, 162 lamps,
-  x192 combo, 53 923 warmth, 85.6 s. `h1` over at ring 5 / 1 743 / 86.2 s, `h2` alive at the 90 s cap
+  x192 combo, 54 214 warmth, 85.6 s. `h1` over at ring 5 / 1 743 / 86.2 s, `h2` alive at the 90 s cap
   with ring 4 / 755, `h3` alive with ring 3 / 526. `early` over at ring 1 with 0 lamps and 0 warmth
   after 856 presses, in 15.8 s.
 * `node tools/test-lamplight.cjs` — `AG_ISTEKLERI: 1 harici: 0`, `HATALAR: yok`, `KONSOL: temiz`,
