@@ -264,7 +264,7 @@ promotional renders.
 
 ## Credits
 
-Made by one person in Istanbul as [Upstate Interactive](https://engincanklmci.itch.io).
+Made by one person as [Upstate Interactive](https://engincanklmci.itch.io).
 
 Development was AI-assisted: the file was written and iterated with an AI agent, and the tuning
 decisions above came out of headless play tests rather than intuition. Direction, timing feel and

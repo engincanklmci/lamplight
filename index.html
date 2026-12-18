@@ -62,6 +62,14 @@
   .acts .cta{margin-top:0}
   .cta.ghost{border-color:rgba(229,225,216,.26);color:var(--cream)}
   .cta.ghost:hover{background:rgba(229,225,216,.14);color:var(--warm)}
+  /* The support card is a card, not a modal nag: it reuses the menu's rule, type scale and
+     buttons, so only two things are new — a title in the display tracking, and a floor under
+     its targets. A sideways phone drops .cta to 37px, which is too small for a thumb on the
+     one control that leaves the game. */
+  a.cta{text-decoration:none}
+  #support .lab{font-size:clamp(15px,3.4vw,19px);letter-spacing:.26em;text-transform:uppercase;
+    color:var(--amber);line-height:1.5}
+  #support .cta{min-height:44px}
   #board .tbl{width:100%;margin:20px auto 0;border-collapse:collapse;font-size:clamp(12px,2.6vw,14px)}
   #board .tbl th{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);font-weight:400;text-align:right;padding:0 0 9px}
   #board .tbl td{text-align:right;padding:6px 0;color:var(--cream);border-top:1px solid rgba(229,225,216,.09);font-variant-numeric:tabular-nums}
@@ -92,7 +100,9 @@
        The card is capped at 94vh, so the only way the credit line stays above the bar is to
        spend the vertical rhythm: every margin here is measured against that budget. */
     .rule{margin:8px auto}
-    .cta{margin-top:10px;padding:10px 26px}
+    /* Slim padding, but never a slim target: a sideways phone is still held in a hand,
+       and 37px is a mouse number. min-height keeps the row at thumb size for 7px of height. */
+    .cta{margin-top:10px;padding:10px 26px;min-height:44px}
     .keys{margin-top:8px}
     .rankline{margin-top:10px}
     .acts{margin-top:12px;gap:10px}
@@ -139,9 +149,9 @@
        Tap while the flare is passing it and the lamp catches. Light the whole ring to grow it,
        and every lamp you light returns a little of the warmth you are spending.</p>
     <div class="rankline" id="menuRank"></div>
-    <div class="acts"><button class="cta" id="startBtn">Light the first</button><button class="cta ghost" id="menuBoard">Records</button></div>
+    <div class="acts"><button class="cta" id="startBtn">Light the first</button><button class="cta ghost" id="menuBoard">Records</button><button class="cta ghost" id="supportBtn">Support</button></div>
     <div class="keys"><kbd>Space</kbd>&nbsp;or tap · <kbd>M</kbd>&nbsp;mute · <kbd>Esc</kbd>&nbsp;pause</div>
-    <div class="cred">Made by one person in Istanbul as <b>Upstate Interactive</b>.<br>
+    <div class="cred" id="menuCred">Made by <b>Upstate Interactive</b>.<br>
       Art, audio and code are generated in this one file at runtime — no downloads, no trackers.<br>
       Development was AI-assisted; direction, tuning and testing were human.</div>
   </div>
@@ -178,6 +188,17 @@
     <div class="rule"></div>
     <p class="how">The flare is waiting. Nothing is draining while you are here.</p>
     <button class="cta" id="resumeBtn">Resume</button>
+  </div>
+
+  <!-- The tip leaves the game: itch.io has no donate button, the store page is name-your-price,
+       so this is one href the player chooses to open. No src, no fetch, no beacon — the only
+       outbound reference in this card is a link a thumb has to aim at. -->
+  <div class="card hide" id="support">
+    <div class="lab" id="supTitle">Support the studio</div>
+    <div class="rule"></div>
+    <p class="how" id="supBody">Upstate Interactive is one person making small games that run offline and ask for nothing.</p>
+    <div class="acts"><a class="cta" id="supLink" href="https://engincanklmci.itch.io/lamplight" target="_blank" rel="noopener noreferrer">Open the itch.io page</a><button class="cta ghost" id="supBack">Back</button></div>
+    <div class="cred" id="supNote">Opens in your browser · the game itself never connects</div>
   </div>
 </div>
 <script>
@@ -441,7 +462,9 @@ function stopPad(){
 }
 
 /* ---------- state ---------- */
-var MODE = "menu";
+/* MODE follows the card on screen: the Android wrapper reads it to decide whether the back
+   button leaves the app, and every card change has to keep it in step. */
+var MODE = "menu";            /* menu | play | paused | over | board | support */
 var S = {
   angle: -Math.PI/2, speed: 1.55, dir: 1,
   lamps: [], primed: 0, ring: 1, combo: 0, bestCombo: 0,
@@ -636,6 +659,10 @@ function tap(){
 }
 function onKey(e){
   if (e.code === "Space" || e.code === "Enter" || e.key === " "){
+    /* A focused control gets its own keys: the itch.io link has to be openable from a keyboard,
+       and this handler runs on the window, so it has to stand aside first. */
+    var on = document.activeElement;
+    if (on && on.closest && on.closest("#support")) return;
     e.preventDefault();
     if (MODE === "menu" || MODE === "over" || MODE === "board") start();
     else if (MODE === "paused") resume();
@@ -646,11 +673,46 @@ function onKey(e){
     else if (MODE === "menu" || MODE === "over") showBoard(MODE);
   } else if (e.key === "Escape" || e.key === "p" || e.key === "P"){
     if (MODE === "board") hideBoard();
+    else if (MODE === "support") hideSupport();
     else if (MODE === "play") pause(); else if (MODE === "paused") resume();
   }
 }
 window.addEventListener("keydown", onKey, {passive:false});
 cv.addEventListener("pointerdown", function(e){ e.preventDefault(); if (MODE==="play") tap(); }, {passive:false});
+
+/* ---------- copy: the two languages the support screen speaks ----------
+   itch.io has no donate control, so the tip is a link to the name-your-price page. Everything
+   a player reads on that screen is written here rather than in the markup: the card is painted,
+   not templated, because the language can change while the card is already on screen.
+   The file itself stays English-only everywhere else — one bilingual surface, not a half
+   translation the player has to reason around. */
+var COPY = {
+  en:{
+    supportBtn:"Support", menuCred:"Made by <b>Upstate Interactive</b>.<br>"
+      + "Art, audio and code are generated in this one file at runtime — no downloads, no trackers.<br>"
+      + "Development was AI-assisted; direction, tuning and testing were human.",
+    supTitle:"Support the studio",
+    supBody:"Upstate Interactive is one person making small games that run offline and ask for nothing. If LAMPLIGHT gave you a good minute, a tip on the itch.io page pays for the next one — name your own price, including nothing.",
+    supLink:"Open the itch.io page",
+    supNote:"Opens in your browser · the game itself never connects",
+    supBack:"Back"
+  },
+  tr:{
+    supportBtn:"Destekle", menuCred:"<b>Upstate Interactive</b> tarafından yapıldı.<br>"
+      + "Görsel, ses ve kodun tamamı bu tek dosyada, çalışırken üretilir — indirme yok, izleyici yok.<br>"
+      + "Üretime yapay zekâ eşlik etti; yön, ayar ve test insandı.",
+    supTitle:"Stüdyoyu destekle",
+    supBody:"Upstate Interactive, çevrimdışı çalışan ve hiçbir şey istemeyen küçük oyunlar yapan tek bir kişi. LAMPLIGHT sana iyi bir dakika yaşattıysa, itch.io sayfasındaki bahşiş bir sonrakini getirir — fiyatı sen söylersin, sıfır da olur.",
+    /* The button label is uppercased by CSS. Under lang="tr" that would turn the shop's own name
+       into "İTCH.İO", so the brand keeps its language while the Turkish around it does not. */
+    supLink:'<span lang="en">itch.io</span> sayfasını aç',
+    supNote:"Tarayıcında açılır · oyunun kendisi hiçbir yere bağlanmaz",
+    supBack:"Geri"
+  }
+};
+/* The device says which one it wants; the Android wrapper and the harness can say it too. */
+var LANG = /^tr\b/i.test(navigator.language || "") ? "tr" : "en";
+function t(k){ return (COPY[LANG] && COPY[LANG][k]) || COPY.en[k] || k; }
 
 /* ---------- ui wiring ---------- */
 var el = {
@@ -663,6 +725,8 @@ var el = {
   boardRank:document.getElementById("boardRank"), boardGap:document.getElementById("boardGap"),
   boardRec:document.getElementById("boardRec"), overRank:document.getElementById("overRank"),
   menuRank:document.getElementById("menuRank"),
+  support:document.getElementById("support"), supportBtn:document.getElementById("supportBtn"),
+  menuCred:document.getElementById("menuCred"),
   localNote:document.getElementById("localNote")
 };
 /* The APK carries this exact file, and "browser" is the wrong noun for something opened from a
@@ -672,7 +736,7 @@ function show(node){ node.classList.remove("hide"); node.classList.add("show"); 
 function paintMenuRank(){ el.menuRank.innerHTML = S.best ? rankHTML(S.best) : ""; }
 function hide(node){ node.classList.add("hide"); node.classList.remove("show"); }
 function start(){
-  ac(); hide(el.menu); hide(el.over); hide(el.paused); hide(el.board);
+  ac(); hide(el.menu); hide(el.over); hide(el.paused); hide(el.board); hide(el.support);
   reset(); MODE = "play"; window.__autoIn = false; startPad();
 }
 var boardBack = "menu";
@@ -691,9 +755,42 @@ function showBoard(from){
   el.boardRec.textContent = SAVE.scores.length > 1
     ? "deepest ring " + (SAVE.deepest || 0) + " · most lamps " + (SAVE.mostLit || 0) + " · longest run " + clock(SAVE.longestRun || 0)
     : "";
-  hide(el.menu); hide(el.over); hide(el.paused);
+  hide(el.menu); hide(el.over); hide(el.paused); hide(el.support);
   MODE = "board"; show(el.board);
 }
+/* ---------- the support screen ----------
+   Opened and painted are two functions on purpose. A card written only when it opens keeps the
+   language it met, so switching to Turkish with the card already on screen would leave English
+   sitting under a Turkish menu. */
+function paintSupport(){
+  el.supportBtn.textContent = t("supportBtn");
+  el.menuCred.innerHTML = t("menuCred");
+  document.getElementById("supTitle").textContent = t("supTitle");
+  document.getElementById("supBody").textContent = t("supBody");
+  document.getElementById("supLink").innerHTML = t("supLink");
+  document.getElementById("supNote").textContent = t("supNote");
+  document.getElementById("supBack").textContent = t("supBack");
+}
+function showSupport(){
+  paintSupport();
+  hide(el.menu); hide(el.over); hide(el.paused); hide(el.board);
+  MODE = "support"; show(el.support);
+}
+function hideSupport(){
+  hide(el.support); paintMenuRank();
+  MODE = "menu"; show(el.menu);
+}
+function applyLang(){
+  /* The card carries the language, not the document: the rest of the game speaks English, and
+     Turkish case mapping applied document-wide would uppercase a brand name into "İNTERACTİVE". */
+  el.support.lang = LANG;
+  el.supportBtn.textContent = t("supportBtn");
+  el.menuCred.innerHTML = t("menuCred");
+  /* The card keeps its own paint call in the language path: a player who flips the language with
+     the screen open has to see the screen follow, not the menu behind it. */
+  if (MODE === "support") paintSupport();
+}
+function setLang(l){ LANG = (l === "tr" ? "tr" : "en"); applyLang(); }
 function hideBoard(){
   hide(el.board); paintMenuRank();
   MODE = boardBack === "over" ? "over" : "menu";
@@ -734,6 +831,8 @@ document.getElementById("menuBoard").addEventListener("click", function(){ showB
 document.getElementById("overBoard").addEventListener("click", function(){ showBoard("over"); });
 document.getElementById("boardStart").addEventListener("click", start);
 document.getElementById("boardBack").addEventListener("click", hideBoard);
+document.getElementById("supportBtn").addEventListener("click", showSupport);
+document.getElementById("supBack").addEventListener("click", hideSupport);
 function toggleMute(){
   muted = !muted;
   el.mute.textContent = muted ? "Sound off" : "Sound on";
@@ -1022,6 +1121,7 @@ function frame(now){
   drawFx(dt);
 requestAnimationFrame(frame);
 }
+applyLang();
 paintMenuRank();
 requestAnimationFrame(frame);
 
@@ -1046,6 +1146,10 @@ window.__autoTick = function(){
 /* ---------- expose for tests ---------- */
 window.__game = { start:start, tap:tap, over:gameOver, state:function(){return S;}, mode:function(){return MODE;},
   board:showBoard, save:function(){ return SAVE; }, rankFor:rankFor, RANKS:RANKS,
+  /* The support screen and the language it speaks, both reachable from outside: the wrapper needs
+     them, and the harness has to prove the card repaints without a second reload. */
+  support:showSupport, hideSupport:hideSupport, lang:function(l){ setLang(l); return LANG; },
+  copy:function(){ return COPY; },
   /* The difficulty contract the README quotes. Exposed so a harness can assert the copy
      against the build instead of trusting a comment that drifted. */
   tune:function(){ return Object.assign({ ringBonus:TIME_RING_BONUS,
